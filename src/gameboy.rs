@@ -2,6 +2,7 @@ mod debug;
 
 use crate::bus::Bus;
 use crate::cpu::Cpu;
+use crate::cpu::registers::Registers;
 
 pub struct GameBoy {
     cpu: Cpu,
@@ -24,6 +25,19 @@ impl GameBoy {
 
     pub fn pc(&self) -> u16 {
         self.cpu.registers().pc
+    }
+
+    pub fn registers(&self) -> &Registers {
+        self.cpu.registers()
+    }
+
+    pub fn read(&self, address: u16) -> u8 {
+        self.bus.read(address)
+    }
+
+    /// Total T-cycles executed so far.
+    pub fn cycles(&self) -> u64 {
+        self.cycles
     }
 
     pub fn step(&mut self) -> u8 {

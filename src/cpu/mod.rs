@@ -106,6 +106,44 @@ impl Cpu {
                 self.registers.pc = addr;
                 16
             }
+            
+            // INC A
+            0x3C => {
+                // note: this instruction does NOT change the carry flag.
+                let lo = self.registers.a & 0x0F;
+                self.registers.set_flag(Flag::HalfCarry, lo + 1 > 0x0F);                
+                
+                self.registers.a = self.registers.a.wrapping_add(1);
+                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
+
+                self.registers.set_flag(Flag::Subtraction, false);
+                4
+            }
+
+            // DEC A
+            0x3D => {
+                // note: this instruction does NOT change the carry flag.
+                self.registers.set_flag(Flag::Subtraction, true);
+                self.registers.a = self.registers.a.wrapping_sub(1);
+                
+                let lo = self.registers.a & 0x0F;
+                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
+                self.registers.set_flag(Flag::HalfCarry, lo == 0x0F);
+                4 
+            }
+
+            // SUB A, B
+            0x90 => {
+                let lo_a = self.registers.a & 0x0F;
+                let lo_b = self.registers.b & 0x0F;
+                self.registers.set_flag(Flag::HalfCarry, lo_b > lo_a);
+
+                self.registers.set_flag(Flag::Subtraction, true);
+                self.registers.set_flag(Flag::Carry, self.registers.b > self.registers.a);
+                self.registers.a = self.registers.a.wrapping_sub(self.registers.b);
+                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
+                4
+            }
 
             _ => panic!("Opcode {:#04X} not implemented", opcode)
         }

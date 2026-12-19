@@ -106,6 +106,8 @@ impl GameBoy {
             0x47 => "LD B, A".to_string(),
             0x78 => "LD A, B".to_string(),
             0x80 => "ADD A, B".to_string(),
+            0x90 => "SUB A, B".to_string(),
+            0x98 => "SBC A, B".to_string(),
             0xEA => format!("LD [${n16:04X}], A"),
             0xFA => format!("LD A, [${n16:04X}]"),
             0xC3 => format!("JP ${n16:04X}"),

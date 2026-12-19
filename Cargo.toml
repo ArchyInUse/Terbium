@@ -4,3 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+
+# The emulator lives in a library crate (src/lib.rs) so the integration
+# tests in tests/ can use it; src/main.rs is the executable.
+[lib]
+name = "terbium"
+path = "src/lib.rs"
