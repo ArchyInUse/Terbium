@@ -145,6 +145,49 @@ impl Cpu {
                 4
             }
 
+            // CP A, n8
+            0xFE => {
+                let n8: u8 = self.fetch_byte(bus);
+                let lo_a: u8 = self.registers.a & 0x0F;
+                let lo_b: u8 = n8 & 0x0F;
+                self.registers.set_flag(Flag::HalfCarry, lo_b > lo_a);
+
+                self.registers.set_flag(Flag::Subtraction, true);
+                self.registers.set_flag(Flag::Carry, n8 > self.registers.a);
+                self.registers.set_flag(Flag::Zero, self.registers.a == n8);
+
+                8
+            }
+
+            // JR e8
+            0x18 => {
+                let jump: i8 = self.fetch_byte(bus) as i8;
+                self.registers.pc = self.registers.pc.wrapping_add_signed(jump.into());
+                12
+            }
+
+            // JR NZ, e8
+            0x20 => {
+                let jump: i8 = self.fetch_byte(bus) as i8;
+                if self.registers.get_flag(Flag::Zero) {
+                    return 8;
+                }
+                self.registers.pc = self.registers.pc.wrapping_add_signed(jump.into());
+
+                12
+            }
+
+            // JR Z, e8
+            0x28 => {
+                let jump: i8 = self.fetch_byte(bus) as i8;
+                if !self.registers.get_flag(Flag::Zero) {
+                    return 8;
+                }
+                self.registers.pc = self.registers.pc.wrapping_add_signed(jump.into());
+
+                12
+            }
+
             _ => panic!("Opcode {:#04X} not implemented", opcode)
         }
     }
