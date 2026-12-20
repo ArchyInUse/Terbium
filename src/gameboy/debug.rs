@@ -98,9 +98,17 @@ impl GameBoy {
         let opcode = self.bus.read(addr);
         let n8 = self.bus.read(addr.wrapping_add(1));
         let n16 = u16::from_le_bytes([n8, self.bus.read(addr.wrapping_add(2))]);
+        // JR jumps relative to the next instruction (2 bytes on), so show the absolute target
+        let jr_target = addr.wrapping_add(2).wrapping_add_signed((n8 as i8).into());
 
         match opcode {
             0x00 => "NOP".to_string(),
+            0x3C => "INC A".to_string(),
+            0x3D => "DEC A".to_string(),
+            0xFE => format!("CP A, ${n8:02X}"),
+            0x18 => format!("JR ${jr_target:04X}"),
+            0x20 => format!("JR NZ, ${jr_target:04X}"),
+            0x28 => format!("JR Z, ${jr_target:04X}"),
             0x3E => format!("LD A, ${n8:02X}"),
             0x06 => format!("LD B, ${n8:02X}"),
             0x47 => "LD B, A".to_string(),

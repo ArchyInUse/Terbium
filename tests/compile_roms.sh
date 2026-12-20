@@ -2,6 +2,9 @@
 set -e
 shopt -s nullglob
 
+# work relative to this script's folder (tests/), wherever it's run from
+cd "$(dirname "$0")"
+
 # rom folder for the final compilations
 mkdir -p rom
 
