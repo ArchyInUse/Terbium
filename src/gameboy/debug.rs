@@ -21,19 +21,27 @@ impl GameBoy {
         println!("================ GameBoy state ================");
         println!(
             "A: ${:02X}  F: ${:02X}   AF: ${:04X}",
-            r.a, r.f, r.get_register_pair(RegisterPairs::AF)
+            r.a,
+            r.f,
+            r.get_register_pair(RegisterPairs::AF)
         );
         println!(
             "B: ${:02X}  C: ${:02X}   BC: ${:04X}",
-            r.b, r.c, r.get_register_pair(RegisterPairs::BC)
+            r.b,
+            r.c,
+            r.get_register_pair(RegisterPairs::BC)
         );
         println!(
             "D: ${:02X}  E: ${:02X}   DE: ${:04X}",
-            r.d, r.e, r.get_register_pair(RegisterPairs::DE)
+            r.d,
+            r.e,
+            r.get_register_pair(RegisterPairs::DE)
         );
         println!(
             "H: ${:02X}  L: ${:02X}   HL: ${:04X}",
-            r.h, r.l, r.get_register_pair(RegisterPairs::HL)
+            r.h,
+            r.l,
+            r.get_register_pair(RegisterPairs::HL)
         );
         println!(
             "Flags: {}{}{}{}",

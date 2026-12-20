@@ -24,7 +24,10 @@ pub fn run_rom(name: &str, check: impl FnOnce(&GameBoy)) {
         .join("tests/rom")
         .join(format!("{name}.bin"));
     let program = std::fs::read(&path).unwrap_or_else(|e| {
-        panic!("couldn't read {}: {e} (run tests/compile_roms.sh first)", path.display())
+        panic!(
+            "couldn't read {}: {e} (run tests/compile_roms.sh first)",
+            path.display()
+        )
     });
 
     let gb = run_program(&program);
@@ -45,7 +48,10 @@ pub fn run_program(program: &[u8]) -> GameBoy {
     while usize::from(gb.pc()) < program.len() {
         gb.step_traced();
         steps += 1;
-        assert!(steps < MAX_STEPS, "program didn't finish within {MAX_STEPS} instructions");
+        assert!(
+            steps < MAX_STEPS,
+            "program didn't finish within {MAX_STEPS} instructions"
+        );
     }
 
     println!();

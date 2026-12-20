@@ -3,7 +3,10 @@ pub mod registers;
 
 use registers::Registers;
 
-use crate::{bus::Bus, cpu::registers::{Flag, RegisterPairs}};
+use crate::{
+    bus::Bus,
+    cpu::registers::{Flag, RegisterPairs},
+};
 
 pub struct Cpu {
     registers: Registers,
@@ -44,7 +47,7 @@ impl Cpu {
         match opcode {
             // NOP
             0x00 => 4,
-            
+
             // LD A, n8
             0x3E => {
                 self.registers.a = self.fetch_byte(bus);
@@ -71,12 +74,11 @@ impl Cpu {
 
             // ADD A, B
             0x80 => {
-                let (res, overflow) = self.registers.a.overflowing_add(
-                    self.registers.b);
+                let (res, overflow) = self.registers.a.overflowing_add(self.registers.b);
                 self.registers.set_flag(Flag::Carry, overflow);
                 self.registers.set_flag(Flag::Subtraction, false);
                 self.registers.set_flag(Flag::Zero, res == 0); // cpu doesn't check overflow intentionally here
-                
+
                 // half carry
                 let lo_a: u8 = self.registers.a & 0x0F;
                 let lo_b: u8 = self.registers.b & 0x0F;
@@ -106,13 +108,13 @@ impl Cpu {
                 self.registers.pc = addr;
                 16
             }
-            
+
             // INC A
             0x3C => {
                 // note: this instruction does NOT change the carry flag.
                 let lo = self.registers.a & 0x0F;
-                self.registers.set_flag(Flag::HalfCarry, lo + 1 > 0x0F);                
-                
+                self.registers.set_flag(Flag::HalfCarry, lo + 1 > 0x0F);
+
                 self.registers.a = self.registers.a.wrapping_add(1);
                 self.registers.set_flag(Flag::Zero, self.registers.a == 0);
 
@@ -125,11 +127,11 @@ impl Cpu {
                 // note: this instruction does NOT change the carry flag.
                 self.registers.set_flag(Flag::Subtraction, true);
                 self.registers.a = self.registers.a.wrapping_sub(1);
-                
+
                 let lo = self.registers.a & 0x0F;
                 self.registers.set_flag(Flag::Zero, self.registers.a == 0);
                 self.registers.set_flag(Flag::HalfCarry, lo == 0x0F);
-                4 
+                4
             }
 
             // SUB A, B
@@ -139,7 +141,8 @@ impl Cpu {
                 self.registers.set_flag(Flag::HalfCarry, lo_b > lo_a);
 
                 self.registers.set_flag(Flag::Subtraction, true);
-                self.registers.set_flag(Flag::Carry, self.registers.b > self.registers.a);
+                self.registers
+                    .set_flag(Flag::Carry, self.registers.b > self.registers.a);
                 self.registers.a = self.registers.a.wrapping_sub(self.registers.b);
                 self.registers.set_flag(Flag::Zero, self.registers.a == 0);
                 4
@@ -198,10 +201,12 @@ impl Cpu {
 
                 self.registers.set_flag(Flag::Zero, result == 0);
                 self.registers.set_flag(Flag::Subtraction, true);
-                self.registers.set_flag(Flag::HalfCarry, (b & 0x0F) + carry > (a & 0x0F));
+                self.registers
+                    .set_flag(Flag::HalfCarry, (b & 0x0F) + carry > (a & 0x0F));
 
                 // need to be careful around b + carry when b == 0xFF, so cast to u16s
-                self.registers.set_flag(Flag::Carry, (b as u16) + (carry as u16) > (a as u16));
+                self.registers
+                    .set_flag(Flag::Carry, (b as u16) + (carry as u16) > (a as u16));
 
                 self.registers.a = result;
                 4
@@ -231,7 +236,7 @@ impl Cpu {
                 self.registers.set_register_pair(RegisterPairs::BC, value);
                 12
             }
-            
+
             // PUSH AF
             0xF5 => {
                 self.push_word_to_stack(bus, self.registers.get_register_pair(RegisterPairs::AF));
@@ -249,8 +254,9 @@ impl Cpu {
 
             // CALL n16
             0xCD => {
+                let addr: u16 = self.fetch_word(bus); // must move first
                 self.push_word_to_stack(bus, self.registers.pc); // return addr
-                self.registers.pc = self.fetch_word(bus);
+                self.registers.pc = addr;
                 24
             }
 
@@ -260,7 +266,7 @@ impl Cpu {
                 16
             }
 
-            _ => panic!("Opcode {:#04X} not implemented", opcode)
+            _ => panic!("Opcode {:#04X} not implemented", opcode),
         }
     }
 
