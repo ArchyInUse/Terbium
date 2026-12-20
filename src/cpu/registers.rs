@@ -63,7 +63,7 @@ impl Registers {
         match pair {
             RegisterPairs::AF => {
                 self.a = (data >> 8) as u8;
-                self.f = ((data as u8) & F_REGISTER_MASK)
+                self.f = (data as u8) & F_REGISTER_MASK
             }
             RegisterPairs::BC => {
                 self.b = (data >> 8) as u8;
