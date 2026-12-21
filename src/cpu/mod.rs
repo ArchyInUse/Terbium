@@ -56,13 +56,14 @@ impl Cpu {
                 let value: u8 = self.fetch_byte(bus);
                 let reg: u8 = (opcode & 0b00111000) >> 3;
                 self.write_r8(reg, bus, value);
+                if reg == 0x6 { return 12; }
                 8
             }
 
             // LD r16, n16
-            0x1 | 0x11 | 0x21 | 0x31 => {
+            0x01 | 0x11 | 0x21 | 0x31 => {
                 // 0b00<dst_pair>001
-                let reg: u8 = (opcode & 0b00111000) >> 3;
+                let reg: u8 = (opcode & 0b00110000) >> 4;
                 let word: u16 = self.fetch_word(bus);
                 self.write_r16(reg, word);
                 12
@@ -103,6 +104,7 @@ impl Cpu {
                 let src_reg: u8 = opcode & 0b00000111;
                 let dst_reg: u8 = (opcode & 0b00111000) >> 3;
                 self.write_r8(dst_reg, bus, self.read_r8(src_reg, bus));
+                if dst_reg == 0x6 || src_reg == 0x6 { return 8; }
                 4
             }
 
@@ -246,36 +248,18 @@ impl Cpu {
                 4
             }
 
-            // PUSH BC
-            0xC5 => {
-                // roughly (for value 1234):
-                // DEC SP
-                // LD [SP], HIGH(r16)  ; 12 B (high)
-                // DEC SP
-                // LD [SP], LOW(r16)   ; 34 C (low)
-                self.push_word_to_stack(bus, self.registers.get_register_pair(RegisterPairs::BC));
+            // PUSH r16
+            0xC5 | 0xD5 | 0xE5 | 0xF5 => {
+                // 11<reg>0101
+                let value: u16 = self.read_r16stk((opcode & 0b00110000) >> 4);
+                self.push_word_to_stack(bus, value);
                 16
             }
 
-            // POP BC
-            0xC1 => {
+            // POP r16
+            0xC1 | 0xD1 | 0xE1 | 0xF1 => {
                 let value = self.pop_word(bus);
-                self.registers.set_register_pair(RegisterPairs::BC, value);
-                12
-            }
-
-            // PUSH AF
-            0xF5 => {
-                self.push_word_to_stack(bus, self.registers.get_register_pair(RegisterPairs::AF));
-                16
-            }
-
-            // POP AF
-            0xF1 => {
-                let value = self.pop_word(bus);
-
-                // set_register_pair already enforces the 0xF0 mask for the F registery
-                self.registers.set_register_pair(RegisterPairs::AF, value);
+                self.write_r16stk((opcode & 0b00110000) >> 4, value);
                 12
             }
 
@@ -372,6 +356,27 @@ impl Cpu {
         }
     }
 
+    fn read_r16stk(&self, reg: u8) -> u16 {
+        match reg {
+            // BC
+            0x00 => self.registers.get_register_pair(RegisterPairs::BC),
+            0x01 => self.registers.get_register_pair(RegisterPairs::DE),
+            0x02 => self.registers.get_register_pair(RegisterPairs::HL),
+            0x03 => self.registers.get_register_pair(RegisterPairs::AF),
+            _ => panic!("Invalid usage of read_r16stk, got {reg:#04x}")
+        }
+    }
+
+    fn write_r16stk(&mut self, reg: u8, value: u16) {
+        match reg {
+            0x00 => self.registers.set_register_pair(RegisterPairs::BC, value),
+            0x01 => self.registers.set_register_pair(RegisterPairs::DE, value),
+            0x02 => self.registers.set_register_pair(RegisterPairs::HL, value),
+            0x03 => self.registers.set_register_pair(RegisterPairs::AF, value),
+            _ => panic!("Invalid usage of read_r16stk, got {reg:#04x}")
+        }
+    }
+
     fn r16mem_address(&mut self, reg: u8) -> u16 {
         match reg {
             0x00 => self.registers.get_register_pair(RegisterPairs::BC),
@@ -382,6 +387,7 @@ impl Cpu {
                 self.registers.set_register_pair(RegisterPairs::HL, hl.wrapping_add(1));
                 hl
             }
+            // HL-
             0x03 => {
                 let hl: u16 = self.registers.get_register_pair(RegisterPairs::HL);
                 self.registers.set_register_pair(RegisterPairs::HL, hl.wrapping_sub(1));
