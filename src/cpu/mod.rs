@@ -48,27 +48,61 @@ impl Cpu {
             // NOP
             0x00 => 4,
 
-            // LD A, n8
-            0x3E => {
-                self.registers.a = self.fetch_byte(bus);
+            // LD r8, n8
+            // the range is 0b00<dst_reg>110
+            // so its neccessary to list them manually here instead of the LD r8 r8
+            // where both of the bytes correspond to a register
+            0x06 | 0x0E | 0x16 | 0x1E | 0x26 | 0x2E | 0x36 | 0x3E => {
+                let value: u8 = self.fetch_byte(bus);
+                let reg: u8 = (opcode & 0b00111000) >> 3;
+                self.write_r8(reg, bus, value);
                 8
             }
 
-            // LD B, n8
-            0x06 => {
-                self.registers.b = self.fetch_byte(bus);
+            // LD r16, n16
+            0x1 | 0x11 | 0x21 | 0x31 => {
+                // 0b00<dst_pair>001
+                let reg: u8 = (opcode & 0b00111000) >> 3;
+                let word: u16 = self.fetch_word(bus);
+                self.write_r16(reg, word);
+                12
+            }
+
+            // LD [r16], A
+            // or
+            // LD A, [r16]
+            // 00<r16:2 bits><direction: 1 bit>010
+            0x02 | 0x0A | 0x12 | 0x1A | 0x22 | 0x2A | 0x32 | 0x3A => {
+                // direction bit: 1
+                // LD A, [r16]
+                // direction bit: 0
+                // LD [r16], A
+                let dir_bit: u8 = (opcode & 0b00001000) >> 3;
+                let reg: u8 = (opcode & 0b00110000) >> 4;
+                if dir_bit == 0x1 {
+                    self.registers.a = bus.read(self.r16mem_address(reg));
+                }
+                else {
+                    bus.write(self.r16mem_address(reg), self.registers.a);
+                }
                 8
             }
 
-            // LD B, A
-            0x47 => {
-                self.registers.b = self.registers.a;
-                4
-            }
+            // LD r8, r8
+            0x40..=0x7F => {
+                // 0x76 is HALT, that's handled separetely
+                if opcode == 0x76 {
+                    panic!("HALT is not implemented yet");
+                }
 
-            // LD A, B
-            0x78 => {
-                self.registers.a = self.registers.b;
+                // highest bits are LD instruction
+                // next 3 bits are the first register
+                // and the other 3 bits are the second register
+                // range:
+                // 0b01000000 - 0b01111111
+                let src_reg: u8 = opcode & 0b00000111;
+                let dst_reg: u8 = (opcode & 0b00111000) >> 3;
+                self.write_r8(dst_reg, bus, self.read_r8(src_reg, bus));
                 4
             }
 
@@ -212,13 +246,6 @@ impl Cpu {
                 4
             }
 
-            // LD SP, n16
-            0x31 => {
-                self.registers.sp = self.fetch_word(bus);
-
-                12
-            }
-
             // PUSH BC
             0xC5 => {
                 // roughly (for value 1234):
@@ -283,5 +310,84 @@ impl Cpu {
         let hi: u8 = bus.read(self.registers.sp);
         self.registers.sp = self.registers.sp.wrapping_add(1);
         (hi as u16) << 8 | lo as u16
+    }
+
+    // this function reads the lowest 3 bits, reads that registery and returns it's value
+    fn read_r8(&self, reg: u8, bus: &Bus) -> u8 {
+        match reg {
+            0x0 => self.registers.b,
+            0x1 => self.registers.c,
+            0x2 => self.registers.d,
+            0x3 => self.registers.e,
+            0x4 => self.registers.h,
+            0x5 => self.registers.l,
+            0x6 => bus.read(self.registers.get_register_pair(RegisterPairs::HL)),
+            0x7 => self.registers.a,
+            // It's the responsibility of the caller to correctly mask the bytes for the 0-7 range.
+            _ => panic!("Invalid Registery"),
+        }
+    }
+
+    fn write_r8(&mut self, reg: u8, bus: &mut Bus, value: u8) {
+        match reg {
+            0x0 => self.registers.b = value,
+            0x1 => self.registers.c = value,
+            0x2 => self.registers.d = value,
+            0x3 => self.registers.e = value,
+            0x4 => self.registers.h = value,
+            0x5 => self.registers.l = value,
+            0x6 => bus.write(self.registers.get_register_pair(RegisterPairs::HL), value),
+            0x7 => self.registers.a = value,
+            // It's the responsibility of the caller to correctly mask the bytes for the 0-7 range.
+            _ => panic!("Registery out of range."),
+        }
+    }
+
+    fn read_r16(&self, reg: u8) -> u16 {
+        match reg {
+            // BC
+            0x00 => self.registers.get_register_pair(RegisterPairs::BC),
+            // DE
+            0x01 => self.registers.get_register_pair(RegisterPairs::DE),
+            // HL
+            0x02 => self.registers.get_register_pair(RegisterPairs::HL),
+            // SP
+            0x03 => self.registers.sp,
+            
+            _ => panic!("Invalid usage of read_r16, got {reg:#04x}"),
+        }
+    }
+
+    fn write_r16(&mut self, reg: u8, value: u16) {
+        match reg {
+            // BC
+            0x00 => self.registers.set_register_pair(RegisterPairs::BC, value),
+            // DE
+            0x01 => self.registers.set_register_pair(RegisterPairs::DE, value),
+            // HL
+            0x02 => self.registers.set_register_pair(RegisterPairs::HL, value),
+            // SP
+            0x03 => self.registers.sp = value,
+            _ => panic!("Invalid usage of write_r16, got {reg:#04x}"),
+        }
+    }
+
+    fn r16mem_address(&mut self, reg: u8) -> u16 {
+        match reg {
+            0x00 => self.registers.get_register_pair(RegisterPairs::BC),
+            0x01 => self.registers.get_register_pair(RegisterPairs::DE),
+            // HL+
+            0x02 => {
+                let hl: u16 = self.registers.get_register_pair(RegisterPairs::HL);
+                self.registers.set_register_pair(RegisterPairs::HL, hl.wrapping_add(1));
+                hl
+            }
+            0x03 => {
+                let hl: u16 = self.registers.get_register_pair(RegisterPairs::HL);
+                self.registers.set_register_pair(RegisterPairs::HL, hl.wrapping_sub(1));
+                hl
+            }
+            _ => panic!("Invalid usage of r16mem_address, got {reg:#04x}"),
+        }
     }
 }
