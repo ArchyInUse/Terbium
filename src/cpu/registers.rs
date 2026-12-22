@@ -52,10 +52,10 @@ impl Registers {
 
     pub fn get_register_pair(&self, pair: RegisterPairs) -> u16 {
         match pair {
-            RegisterPairs::AF => ((self.a as u16) << 8 | (self.f as u16)),
-            RegisterPairs::BC => ((self.b as u16) << 8 | (self.c as u16)),
-            RegisterPairs::DE => ((self.d as u16) << 8 | (self.e as u16)),
-            RegisterPairs::HL => ((self.h as u16) << 8 | (self.l as u16)),
+            RegisterPairs::AF => (self.a as u16) << 8 | (self.f as u16),
+            RegisterPairs::BC => (self.b as u16) << 8 | (self.c as u16),
+            RegisterPairs::DE => (self.d as u16) << 8 | (self.e as u16),
+            RegisterPairs::HL => (self.h as u16) << 8 | (self.l as u16),
         }
     }
 

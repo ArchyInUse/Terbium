@@ -132,15 +132,6 @@ impl Cpu {
                 16
             }
 
-            // CP A, n8
-            0xFE => {
-                let n8: u8 = self.fetch_byte(bus);
-                
-                let _ = self.sub_with_flags(n8, 0);
-
-                8
-            }
-
             // JR e8
             0x18 => {
                 let jump: i8 = self.fetch_byte(bus) as i8;
@@ -199,10 +190,12 @@ impl Cpu {
                 16
             }
 
-            // ADD A, r8
+            // first range: ADD A, r8 (0x80..=0x87)
             // &
-            // ADC A, r8
-            0x80..=0x8F => {
+            // second range: ADC A, r8 (0x88..=0x8F)
+            // &
+            // ADD A, n8, & ADC A, n8 (0xC6, 0xCE)
+            0x80..=0x8F | 0xC6 | 0xCE=> {
                 // ADC => A + r8 + carry_in (carry left over from previous operation)
                 let reg: u8 = opcode & 0b00000111;
                 let is_adc: bool = (opcode & 0b00001000) != 0;
@@ -211,7 +204,11 @@ impl Cpu {
                 } else {
                     0
                 };
-                let value: u16 = self.read_r8(reg, bus) as u16;
+
+                // n8 operations require reading a byte so the value is different, it's an important distinction here
+                let n8: bool = matches!(opcode, 0xC6 | 0xCE);
+                
+                let value: u16 = if n8 { self.fetch_byte(bus) as u16 } else { self.read_r8(reg, bus) as u16 };
                 let sum: u16 = self.registers.a as u16 + value + carry_in;
 
                 self.registers.set_flag(Flag::Carry, sum > 0xFF);
@@ -226,28 +223,35 @@ impl Cpu {
 
                 self.registers.a = sum as u8;
 
-                // HL
-                if reg == 0x6 {
+                // NOTE: the n8 check is technically redundant, as reg ends up == 6 regardless
+                // but for readability, I'll be including the checks.
+                // HL or n8s
+                if reg == 0x6 || n8 {
                     return 8;
                 }
                 4
             }
 
-            // SUB A, r8
+            // SUB A, r8 (0x90..=0x97)
             // &
-            // SBC A, r8
+            // SBC A, r8 (0x98..=0x9F)
             // &
-            // CP A, r8
-            0x90..=0x9F | 0xB8..=0xBF => {
+            // CP A, r8 (0xB8..=0xBF)
+            // &
+            // SUB A, n8, SBC A, n8 & CP A, n8 (0xD6, 0xDE, 0xFE)
+            0x90..=0x9F | 0xB8..=0xBF | 0xD6 | 0xDE | 0xFE => {
                 let reg: u8 = opcode & 0b00000111;
-                let is_cp: bool = (0xB8..=0xBF).contains(&opcode);
+                let is_cp: bool = matches!(opcode, 0xB8..=0xBF | 0xFE);
                 let is_sbc: bool = (opcode & 0b00001000) != 0 && !is_cp;
                 let carry_in: u8 = if is_sbc {
                     u8::from(self.registers.get_flag(Flag::Carry))
                 } else {
                     0
                 };
-                let value: u8 = self.read_r8(reg, bus);
+
+                let n8: bool = matches!(opcode, 0xD6 | 0xDE | 0xFE);
+
+                let value: u8 = if n8 { self.fetch_byte(bus) } else { self.read_r8(reg, bus) };
 
                 let diff: u8 = self.sub_with_flags(value, carry_in); 
 
@@ -255,7 +259,9 @@ impl Cpu {
                     self.registers.a = diff;
                 }
 
-                if reg == 0x6 {
+                // see ADD A, n8
+                // HL or n8
+                if reg == 0x6 || n8 {
                     return 8;
                 }
                 4
@@ -293,28 +299,34 @@ impl Cpu {
                 4
             }
 
-            // AND A, r8
-            // 10100<reg>
-            0xA0..=0xA7 => {
+            // AND A, r8 (0xA0..=0xA7, 10100<reg>)
+            // &
+            // AND A, n8 (0xE6)
+            0xA0..=0xA7 | 0xE6 => {
                 let reg: u8 = opcode & 0b00000111;
-                let value: u8 = self.read_r8(reg, bus);
+                let n8: bool = matches!(opcode, 0xE6);
+                let value: u8 = if n8 { self.fetch_byte(bus) } else { self.read_r8(reg, bus) };
                 self.registers.a &= value;
                 self.registers.set_flag(Flag::Zero, self.registers.a == 0);
                 self.registers.set_flag(Flag::Subtraction, false);
                 self.registers.set_flag(Flag::Carry, false);
                 self.registers.set_flag(Flag::HalfCarry, true);
 
-                if reg == 0x06 {
+                // see ADD A, n8
+                // HL or n8
+                if reg == 0x06 || n8 {
                     return 8;
                 }
                 4
             }
 
-            // XOR A, r8
-            // 10101<reg>
-            0xA8..=0xAF => {
+            // XOR A, r8 (0xA8..=0xAF, 10101<reg>)
+            // &
+            // XOR A, n8 (0xEE)
+            0xA8..=0xAF | 0xEE => {
                 let reg: u8 = opcode & 0b00000111;
-                let value: u8 = self.read_r8(reg, bus);
+                let n8: bool = matches!(opcode, 0xEE);
+                let value: u8 = if n8 { self.fetch_byte(bus) } else { self.read_r8(reg, bus) };
 
                 self.registers.set_flag(Flag::Carry, false);
                 self.registers.set_flag(Flag::HalfCarry, false);
@@ -323,17 +335,22 @@ impl Cpu {
                 self.registers.a ^= value;
                 self.registers.set_flag(Flag::Zero, self.registers.a == 0);
 
-                if reg == 0x06 {
+                // see ADD A, n8
+                // HL or n8
+                if reg == 0x06 || n8 {
                     return 8;
                 }
                 4
             }
 
-            // OR A, r8
-            // 10110<reg>
-            0xB0..=0xB7 => {
+            // OR A, r8 (0xB0..=0xB7, 10110<reg>)
+            // &
+            // OR A, n8 (0xF6)
+            0xB0..=0xB7 | 0xF6 => {
                 let reg: u8 = opcode & 0b00000111;
-                let value: u8 = self.read_r8(reg, bus);
+                let n8: bool = matches!(opcode, 0xF6);
+                let value: u8 = if n8 { self.fetch_byte(bus) } else { self.read_r8(reg, bus) };
+                
                 self.registers.set_flag(Flag::Carry, false);
                 self.registers.set_flag(Flag::HalfCarry, false);
                 self.registers.set_flag(Flag::Subtraction, false);
@@ -341,7 +358,9 @@ impl Cpu {
                 self.registers.a |= value;
                 self.registers.set_flag(Flag::Zero, self.registers.a == 0);
 
-                if reg == 0x06 {
+                // see ADD A, n8
+                // HL or n8
+                if reg == 0x06 || n8 {
                     return 8;
                 }
                 4
