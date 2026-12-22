@@ -1,0 +1,33 @@
+name: Terbium CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Rust
+        run: rustup update stable
+
+      - name: Install RGBDS
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew install rgbds
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+
+      - name: Compile test ROMs
+        run: bash tests/compile_roms.sh
+
+      - name: Run tests
+        run: cargo test --locked
