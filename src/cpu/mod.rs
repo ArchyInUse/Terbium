@@ -135,13 +135,8 @@ impl Cpu {
             // CP A, n8
             0xFE => {
                 let n8: u8 = self.fetch_byte(bus);
-                let lo_a: u8 = self.registers.a & 0x0F;
-                let lo_b: u8 = n8 & 0x0F;
-                self.registers.set_flag(Flag::HalfCarry, lo_b > lo_a);
-
-                self.registers.set_flag(Flag::Subtraction, true);
-                self.registers.set_flag(Flag::Carry, n8 > self.registers.a);
-                self.registers.set_flag(Flag::Zero, self.registers.a == n8);
+                
+                let _ = self.sub_with_flags(n8, 0);
 
                 8
             }
@@ -173,27 +168,6 @@ impl Cpu {
                 self.registers.pc = self.registers.pc.wrapping_add_signed(jump.into());
 
                 12
-            }
-
-            // SBC A, B
-            0x98 => {
-                // A = A - B - Carry
-                let a: u8 = self.registers.a;
-                let b: u8 = self.registers.b;
-                let carry: u8 = self.registers.get_flag(Flag::Carry) as u8;
-                let result: u8 = a.wrapping_sub(b).wrapping_sub(carry);
-
-                self.registers.set_flag(Flag::Zero, result == 0);
-                self.registers.set_flag(Flag::Subtraction, true);
-                self.registers
-                    .set_flag(Flag::HalfCarry, (b & 0x0F) + carry > (a & 0x0F));
-
-                // need to be careful around b + carry when b == 0xFF, so cast to u16s
-                self.registers
-                    .set_flag(Flag::Carry, (b as u16) + (carry as u16) > (a as u16));
-
-                self.registers.a = result;
-                4
             }
 
             // PUSH r16
@@ -262,28 +236,24 @@ impl Cpu {
             // SUB A, r8
             // &
             // SBC A, r8
-            0x90..=0x9F => {
-                self.registers.set_flag(Flag::Subtraction, true);
+            // &
+            // CP A, r8
+            0x90..=0x9F | 0xB8..=0xBF => {
                 let reg: u8 = opcode & 0b00000111;
-                let is_sbc: bool = (opcode & 0b00001000) != 0;
-                let carry_in: u16 = if is_sbc {
-                    u16::from(self.registers.get_flag(Flag::Carry))
+                let is_cp: bool = (0xB8..=0xBF).contains(&opcode);
+                let is_sbc: bool = (opcode & 0b00001000) != 0 && !is_cp;
+                let carry_in: u8 = if is_sbc {
+                    u8::from(self.registers.get_flag(Flag::Carry))
                 } else {
                     0
                 };
-                let value: u16 = self.read_r8(reg, bus) as u16;
+                let value: u8 = self.read_r8(reg, bus);
 
-                self.registers.set_flag(Flag::Carry, value + carry_in > self.registers.a as u16);
+                let diff: u8 = self.sub_with_flags(value, carry_in); 
 
-                let lo_a = self.registers.a & 0x0F;
-                let lo_value = value & 0x0F;
-                self.registers.set_flag(Flag::HalfCarry, lo_value + carry_in > lo_a as u16);
-
-                let diff = self.registers.a.wrapping_sub(value as u8);
-
-                self.registers.a = diff.wrapping_sub(carry_in as u8);
-
-                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
+                if !is_cp {
+                    self.registers.a = diff;
+                }
 
                 if reg == 0x6 {
                     return 8;
@@ -322,6 +292,8 @@ impl Cpu {
                 }
                 4
             }
+
+            
 
             _ => panic!("Opcode {:#04X} not implemented", opcode),
         }
@@ -443,5 +415,23 @@ impl Cpu {
             }
             _ => panic!("Invalid usage of r16mem_address, got {reg:#04x}"),
         }
+    }
+
+    // this function deducts value and carry_in from the A registery
+    // without modifying A (for the CP instruction) and returns the result
+    fn sub_with_flags(&mut self, value: u8, carry_in: u8) -> u8 {
+        let a: u8 = self.registers.a;
+        self.registers.set_flag(Flag::Carry, value as u16 + carry_in as u16 > a as u16);
+
+        let lo_a: u8 = a & 0x0F;
+        let lo_value: u8 = value & 0x0F;
+        self.registers.set_flag(Flag::HalfCarry, lo_value + carry_in > lo_a);
+
+        self.registers.set_flag(Flag::Subtraction, true);
+
+        let diff: u8 = a.wrapping_sub(value).wrapping_sub(carry_in);
+        self.registers.set_flag(Flag::Zero, diff == 0);
+
+        diff
     }
 }
