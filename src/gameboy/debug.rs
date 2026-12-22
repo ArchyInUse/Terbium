@@ -101,32 +101,70 @@ impl GameBoy {
     }
 
     /// Turns the instruction at `addr` into readable assembly.
-    /// Keep this in sync with the opcodes in `Cpu::step`.
+    /// Decodes with the same bit patterns as `Cpu::step`, so keep the two in sync.
     fn disassemble(&self, addr: u16) -> String {
+        // operand names, indexed by the bits the CPU decodes
+        const R8: [&str; 8] = ["B", "C", "D", "E", "H", "L", "[HL]", "A"];
+        const R16: [&str; 4] = ["BC", "DE", "HL", "SP"];
+        const R16STK: [&str; 4] = ["BC", "DE", "HL", "AF"];
+        const R16MEM: [&str; 4] = ["[BC]", "[DE]", "[HL+]", "[HL-]"];
+        const ALU: [&str; 8] = ["ADD", "ADC", "SUB", "SBC", "AND", "XOR", "OR", "CP"];
+
         let opcode = self.bus.read(addr);
         let n8 = self.bus.read(addr.wrapping_add(1));
         let n16 = u16::from_le_bytes([n8, self.bus.read(addr.wrapping_add(2))]);
         // JR jumps relative to the next instruction (2 bytes on), so show the absolute target
         let jr_target = addr.wrapping_add(2).wrapping_add_signed((n8 as i8).into());
 
+        // the register fields, as the CPU extracts them
+        let r8_low = R8[usize::from(opcode & 0b0000_0111)];
+        let r8_mid = R8[usize::from((opcode & 0b0011_1000) >> 3)];
+        let r16_field = usize::from((opcode & 0b0011_0000) >> 4);
+
         match opcode {
             0x00 => "NOP".to_string(),
-            0x3C => "INC A".to_string(),
-            0x3D => "DEC A".to_string(),
-            0xFE => format!("CP A, ${n8:02X}"),
+
+            // LD r8, n8: 00rrr110
+            0x06 | 0x0E | 0x16 | 0x1E | 0x26 | 0x2E | 0x36 | 0x3E => {
+                format!("LD {r8_mid}, ${n8:02X}")
+            }
+
+            // LD r16, n16: 00rr0001
+            0x01 | 0x11 | 0x21 | 0x31 => format!("LD {}, ${n16:04X}", R16[r16_field]),
+
+            // LD [r16mem], A / LD A, [r16mem]: 00rrd010
+            0x02 | 0x12 | 0x22 | 0x32 => format!("LD {}, A", R16MEM[r16_field]),
+            0x0A | 0x1A | 0x2A | 0x3A => format!("LD A, {}", R16MEM[r16_field]),
+
+            // INC r8 / DEC r8: 00rrr100 / 00rrr101
+            0x04 | 0x0C | 0x14 | 0x1C | 0x24 | 0x2C | 0x34 | 0x3C => format!("INC {r8_mid}"),
+            0x05 | 0x0D | 0x15 | 0x1D | 0x25 | 0x2D | 0x35 | 0x3D => format!("DEC {r8_mid}"),
+
             0x18 => format!("JR ${jr_target:04X}"),
             0x20 => format!("JR NZ, ${jr_target:04X}"),
             0x28 => format!("JR Z, ${jr_target:04X}"),
-            0x3E => format!("LD A, ${n8:02X}"),
-            0x06 => format!("LD B, ${n8:02X}"),
-            0x47 => "LD B, A".to_string(),
-            0x78 => "LD A, B".to_string(),
-            0x80 => "ADD A, B".to_string(),
-            0x90 => "SUB A, B".to_string(),
-            0x98 => "SBC A, B".to_string(),
+
+            // LD r8, r8: 01dddsss (0x76 would be LD [HL], [HL], which is HALT instead)
+            0x76 => "HALT".to_string(),
+            0x40..=0x7F => format!("LD {r8_mid}, {r8_low}"),
+
+            // ALU A, r8: 10ooorrr
+            0x80..=0xBF => {
+                let op = ALU[usize::from((opcode & 0b0011_1000) >> 3)];
+                format!("{op} A, {r8_low}")
+            }
+
+            // POP / PUSH r16stk: 11rr0001 / 11rr0101
+            0xC1 | 0xD1 | 0xE1 | 0xF1 => format!("POP {}", R16STK[r16_field]),
+            0xC5 | 0xD5 | 0xE5 | 0xF5 => format!("PUSH {}", R16STK[r16_field]),
+
+            0xC3 => format!("JP ${n16:04X}"),
+            0xC9 => "RET".to_string(),
+            0xCD => format!("CALL ${n16:04X}"),
             0xEA => format!("LD [${n16:04X}], A"),
             0xFA => format!("LD A, [${n16:04X}]"),
-            0xC3 => format!("JP ${n16:04X}"),
+            0xFE => format!("CP A, ${n8:02X}"),
+
             _ => format!("??? (${opcode:02X})"),
         }
     }
