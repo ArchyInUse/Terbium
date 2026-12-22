@@ -56,7 +56,9 @@ impl Cpu {
                 let value: u8 = self.fetch_byte(bus);
                 let reg: u8 = (opcode & 0b00111000) >> 3;
                 self.write_r8(reg, bus, value);
-                if reg == 0x6 { return 12; }
+                if reg == 0x6 {
+                    return 12;
+                }
                 8
             }
 
@@ -82,8 +84,7 @@ impl Cpu {
                 let reg: u8 = (opcode & 0b00110000) >> 4;
                 if dir_bit == 0x1 {
                     self.registers.a = bus.read(self.r16mem_address(reg));
-                }
-                else {
+                } else {
                     bus.write(self.r16mem_address(reg), self.registers.a);
                 }
                 8
@@ -104,23 +105,9 @@ impl Cpu {
                 let src_reg: u8 = opcode & 0b00000111;
                 let dst_reg: u8 = (opcode & 0b00111000) >> 3;
                 self.write_r8(dst_reg, bus, self.read_r8(src_reg, bus));
-                if dst_reg == 0x6 || src_reg == 0x6 { return 8; }
-                4
-            }
-
-            // ADD A, B
-            0x80 => {
-                let (res, overflow) = self.registers.a.overflowing_add(self.registers.b);
-                self.registers.set_flag(Flag::Carry, overflow);
-                self.registers.set_flag(Flag::Subtraction, false);
-                self.registers.set_flag(Flag::Zero, res == 0); // cpu doesn't check overflow intentionally here
-
-                // half carry
-                let lo_a: u8 = self.registers.a & 0x0F;
-                let lo_b: u8 = self.registers.b & 0x0F;
-                self.registers.set_flag(Flag::HalfCarry, lo_a + lo_b > 0x0F);
-
-                self.registers.a = res;
+                if dst_reg == 0x6 || src_reg == 0x6 {
+                    return 8;
+                }
                 4
             }
 
@@ -143,45 +130,6 @@ impl Cpu {
                 let addr: u16 = self.fetch_word(bus);
                 self.registers.pc = addr;
                 16
-            }
-
-            // INC A
-            0x3C => {
-                // note: this instruction does NOT change the carry flag.
-                let lo = self.registers.a & 0x0F;
-                self.registers.set_flag(Flag::HalfCarry, lo + 1 > 0x0F);
-
-                self.registers.a = self.registers.a.wrapping_add(1);
-                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
-
-                self.registers.set_flag(Flag::Subtraction, false);
-                4
-            }
-
-            // DEC A
-            0x3D => {
-                // note: this instruction does NOT change the carry flag.
-                self.registers.set_flag(Flag::Subtraction, true);
-                self.registers.a = self.registers.a.wrapping_sub(1);
-
-                let lo = self.registers.a & 0x0F;
-                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
-                self.registers.set_flag(Flag::HalfCarry, lo == 0x0F);
-                4
-            }
-
-            // SUB A, B
-            0x90 => {
-                let lo_a = self.registers.a & 0x0F;
-                let lo_b = self.registers.b & 0x0F;
-                self.registers.set_flag(Flag::HalfCarry, lo_b > lo_a);
-
-                self.registers.set_flag(Flag::Subtraction, true);
-                self.registers
-                    .set_flag(Flag::Carry, self.registers.b > self.registers.a);
-                self.registers.a = self.registers.a.wrapping_sub(self.registers.b);
-                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
-                4
             }
 
             // CP A, n8
@@ -277,6 +225,104 @@ impl Cpu {
                 16
             }
 
+            // ADD A, r8
+            // &
+            // ADC A, r8
+            0x80..=0x8F => {
+                // ADC => A + r8 + carry_in (carry left over from previous operation)
+                let reg: u8 = opcode & 0b00000111;
+                let is_adc: bool = (opcode & 0b00001000) != 0;
+                let carry_in: u16 = if is_adc {
+                    u16::from(self.registers.get_flag(Flag::Carry))
+                } else {
+                    0
+                };
+                let value: u16 = self.read_r8(reg, bus) as u16;
+                let sum: u16 = self.registers.a as u16 + value + carry_in;
+
+                self.registers.set_flag(Flag::Carry, sum > 0xFF);
+
+                let lo_a: u8 = self.registers.a & 0x0F;
+                let lo_b: u8 = (value & 0x000F) as u8; // safe because of the mask
+                self.registers
+                    .set_flag(Flag::HalfCarry, lo_a + lo_b + carry_in as u8 > 0x0F);
+
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, sum as u8 == 0);
+
+                self.registers.a = sum as u8;
+
+                // HL
+                if reg == 0x6 {
+                    return 8;
+                }
+                4
+            }
+
+            // SUB A, r8
+            // &
+            // SBC A, r8
+            0x90..=0x9F => {
+                self.registers.set_flag(Flag::Subtraction, true);
+                let reg: u8 = opcode & 0b00000111;
+                let is_sbc: bool = (opcode & 0b00001000) != 0;
+                let carry_in: u16 = if is_sbc {
+                    u16::from(self.registers.get_flag(Flag::Carry))
+                } else {
+                    0
+                };
+                let value: u16 = self.read_r8(reg, bus) as u16;
+
+                self.registers.set_flag(Flag::Carry, value + carry_in > self.registers.a as u16);
+
+                let lo_a = self.registers.a & 0x0F;
+                let lo_value = value & 0x0F;
+                self.registers.set_flag(Flag::HalfCarry, lo_value + carry_in > lo_a as u16);
+
+                let diff = self.registers.a.wrapping_sub(value as u8);
+
+                self.registers.a = diff.wrapping_sub(carry_in as u8);
+
+                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
+
+                if reg == 0x6 {
+                    return 8;
+                }
+                4
+            }
+
+            // INC r8
+            // &
+            // DEC r8
+            0x04 | 0x14 | 0x24 | 0x34 | 0x0C | 0x1C | 0x2C | 0x3C |
+            0x05 | 0x15 | 0x25 | 0x35 | 0x0D | 0x1D | 0x2D | 0x3D => {
+                // NOTE: these instructions do NOT touch the carry flag.
+                let reg: u8 = (opcode & 0b00111000) >> 3;
+                let value: u8 = self.read_r8(reg, bus);
+
+                // INC
+                if opcode & 0b00000001 == 0 {
+                    // only 0x0F would produce a half carry for increase
+                    self.registers.set_flag(Flag::HalfCarry, (value & 0x0F) == 0x0F);
+                    self.registers.set_flag(Flag::Zero, value == 0xFF);
+                    self.registers.set_flag(Flag::Subtraction, false);
+                    self.write_r8(reg, bus, value.wrapping_add(1));
+                }
+                // DEC
+                else {
+                    // only a 0x0 would produce a half carry for decrease
+                    self.registers.set_flag(Flag::HalfCarry, (value & 0x0F) == 0);
+                    self.registers.set_flag(Flag::Zero, value == 0x01);
+                    self.registers.set_flag(Flag::Subtraction, true);
+                    self.write_r8(reg, bus, value.wrapping_sub(1));
+                }
+
+                if reg == 0x6 {
+                    return 12;
+                }
+                4
+            }
+
             _ => panic!("Opcode {:#04X} not implemented", opcode),
         }
     }
@@ -337,7 +383,7 @@ impl Cpu {
             0x02 => self.registers.get_register_pair(RegisterPairs::HL),
             // SP
             0x03 => self.registers.sp,
-            
+
             _ => panic!("Invalid usage of read_r16, got {reg:#04x}"),
         }
     }
@@ -363,7 +409,7 @@ impl Cpu {
             0x01 => self.registers.get_register_pair(RegisterPairs::DE),
             0x02 => self.registers.get_register_pair(RegisterPairs::HL),
             0x03 => self.registers.get_register_pair(RegisterPairs::AF),
-            _ => panic!("Invalid usage of read_r16stk, got {reg:#04x}")
+            _ => panic!("Invalid usage of read_r16stk, got {reg:#04x}"),
         }
     }
 
@@ -373,7 +419,7 @@ impl Cpu {
             0x01 => self.registers.set_register_pair(RegisterPairs::DE, value),
             0x02 => self.registers.set_register_pair(RegisterPairs::HL, value),
             0x03 => self.registers.set_register_pair(RegisterPairs::AF, value),
-            _ => panic!("Invalid usage of read_r16stk, got {reg:#04x}")
+            _ => panic!("Invalid usage of read_r16stk, got {reg:#04x}"),
         }
     }
 
@@ -384,13 +430,15 @@ impl Cpu {
             // HL+
             0x02 => {
                 let hl: u16 = self.registers.get_register_pair(RegisterPairs::HL);
-                self.registers.set_register_pair(RegisterPairs::HL, hl.wrapping_add(1));
+                self.registers
+                    .set_register_pair(RegisterPairs::HL, hl.wrapping_add(1));
                 hl
             }
             // HL-
             0x03 => {
                 let hl: u16 = self.registers.get_register_pair(RegisterPairs::HL);
-                self.registers.set_register_pair(RegisterPairs::HL, hl.wrapping_sub(1));
+                self.registers
+                    .set_register_pair(RegisterPairs::HL, hl.wrapping_sub(1));
                 hl
             }
             _ => panic!("Invalid usage of r16mem_address, got {reg:#04x}"),
