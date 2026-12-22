@@ -293,7 +293,59 @@ impl Cpu {
                 4
             }
 
-            
+            // AND A, r8
+            // 10100<reg>
+            0xA0..=0xA7 => {
+                let reg: u8 = opcode & 0b00000111;
+                let value: u8 = self.read_r8(reg, bus);
+                self.registers.a &= value;
+                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Carry, false);
+                self.registers.set_flag(Flag::HalfCarry, true);
+
+                if reg == 0x06 {
+                    return 8;
+                }
+                4
+            }
+
+            // XOR A, r8
+            // 10101<reg>
+            0xA8..=0xAF => {
+                let reg: u8 = opcode & 0b00000111;
+                let value: u8 = self.read_r8(reg, bus);
+
+                self.registers.set_flag(Flag::Carry, false);
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+
+                self.registers.a ^= value;
+                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
+
+                if reg == 0x06 {
+                    return 8;
+                }
+                4
+            }
+
+            // OR A, r8
+            // 10110<reg>
+            0xB0..=0xB7 => {
+                let reg: u8 = opcode & 0b00000111;
+                let value: u8 = self.read_r8(reg, bus);
+                self.registers.set_flag(Flag::Carry, false);
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+
+                self.registers.a |= value;
+                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
+
+                if reg == 0x06 {
+                    return 8;
+                }
+                4
+            }
 
             _ => panic!("Opcode {:#04X} not implemented", opcode),
         }
