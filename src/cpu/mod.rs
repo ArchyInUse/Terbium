@@ -314,6 +314,49 @@ impl Cpu {
                 8
             }
 
+            // ADD HL, r16
+            0x09 | 0x19 | 0x29 | 0x39 => {
+                // note: this instruction never touches the Z flag.
+                let reg: u8 = (opcode & 0b00110000) >> 4;
+                let hl: u16 = self.registers.get_register_pair(RegisterPairs::HL);
+                let value: u16 = self.read_r16(reg);
+                let lo_hl: u16 = hl & 0x0FFF;
+                let lo_val: u16 = value & 0x0FFF;
+                
+                self.registers.set_flag(Flag::HalfCarry, lo_hl + lo_val > 0x0FFF);
+                let (res, overflow) = hl.overflowing_add(value);
+                self.registers.set_flag(Flag::Carry, overflow);
+
+                self.registers.set_flag(Flag::Subtraction, false);
+
+                self.registers.set_register_pair(RegisterPairs::HL, res);
+
+                8
+            }
+
+            // ADD SP, e8 
+            0xE8 => {
+                // note: Z & N always cleared
+                // Half carry and carry are calculated by the lowest byte in SP
+                // even though SP is a 16 bit register.
+                // (HC - based on 4 bit low nibble, C - based on low byte of SP)
+                let value: u8 = self.fetch_byte(bus);
+                let signed: i8 = value as i8;
+
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, false);
+
+                let lo_sp: u8 = (self.registers.sp & 0x0F) as u8;
+                let lo_val: u8 = value & 0x0F;
+                self.registers.set_flag(Flag::HalfCarry, lo_sp + lo_val > 0x0F);
+                let res: u16= self.registers.sp.wrapping_add_signed(signed as i16);
+                self.registers.set_flag(Flag::Carry, (self.registers.sp & 0xFF) + value as u16 > 0xFF);
+
+                self.registers.sp = res;
+
+                16
+            }
+
             // AND A, r8 (0xA0..=0xA7, 10100<reg>)
             // &
             // AND A, n8 (0xE6)
