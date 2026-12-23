@@ -229,3 +229,79 @@ fn cp_hl_memory() {
         assert_eq!(gb.cycles(), 40); // 12 + 12 + 8 + 8
     });
 }
+
+// ---- n8 operands ----
+
+/// ADD A, n8: $0F + $01 = $10.
+#[test]
+fn add_n8() {
+    run_rom("add_n8", |gb| {
+        assert_eq!(gb.registers().a, 0x10);
+        assert_flags(gb, false, false, true, false);
+        assert_eq!(gb.pc(), 0x0004);
+        assert_eq!(gb.cycles(), 16); // 8 + 8
+    });
+}
+
+/// ADD A, n8: $F0 + $20 = $110, carry without half carry.
+#[test]
+fn add_n8_overflow() {
+    run_rom("add_n8_overflow", |gb| {
+        assert_eq!(gb.registers().a, 0x10);
+        assert_flags(gb, false, false, false, true);
+    });
+}
+
+/// ADC A, n8 with carry set: $01 + $FF + 1 = $101.
+#[test]
+fn adc_n8_with_carry() {
+    run_rom("adc_n8_with_carry", |gb| {
+        assert_eq!(gb.registers().a, 0x01);
+        assert_flags(gb, false, false, true, true);
+        assert_eq!(gb.cycles(), 36); // 20 + 8 + 8
+    });
+}
+
+/// SUB A, n8: $10 - $01 = $0F.
+#[test]
+fn sub_n8() {
+    run_rom("sub_n8", |gb| {
+        assert_eq!(gb.registers().a, 0x0F);
+        assert_flags(gb, false, true, true, false);
+        assert_eq!(gb.cycles(), 16); // 8 + 8
+    });
+}
+
+/// SBC A, n8 with carry set: $10 - $0F - 1 = $00.
+#[test]
+fn sbc_n8_with_carry() {
+    run_rom("sbc_n8_with_carry", |gb| {
+        assert_eq!(gb.registers().a, 0x00);
+        assert_flags(gb, true, true, true, false);
+    });
+}
+
+/// SBC A, n8 with carry clear: $05 - $03 - 0 = $02.
+#[test]
+fn sbc_n8_without_carry() {
+    run_rom("sbc_n8_without_carry", |gb| {
+        assert_eq!(gb.registers().a, 0x02);
+        assert_flags(gb, false, true, false, false);
+    });
+}
+
+/// Every ALU n8 instruction in a row, each with $04 as its operand. $04 is
+/// also the opcode for INC B, so if any of them doesn't fetch its operand,
+/// the CPU runs it as an instruction and B ends up non-zero.
+///
+/// A: 0 +4 = 4, +4 (no carry) = 8, -4 = 4, -4 (no carry) = 0, &4 = 0, ^4 = 4, |4 = 4, CP 4 (equal).
+#[test]
+fn alu_n8_operands_are_not_executed() {
+    run_rom("alu_n8_operands_are_not_executed", |gb| {
+        assert_eq!(gb.registers().b, 0x00);
+        assert_eq!(gb.registers().a, 0x04);
+        assert_flags(gb, true, true, false, false); // from the CP
+        assert_eq!(gb.pc(), 0x0012);
+        assert_eq!(gb.cycles(), 72); // 8 + 8 * 8
+    });
+}

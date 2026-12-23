@@ -85,3 +85,35 @@ fn logic_on_hl_memory() {
         assert_eq!(gb.cycles(), 56); // 12 + 12 + 8 + 3 * 8
     });
 }
+
+// ---- n8 operands ----
+
+/// AND A, n8: $F0 & $3C = $30.
+#[test]
+fn and_n8() {
+    run_rom("and_n8", |gb| {
+        assert_eq!(gb.registers().a, 0x30);
+        assert_flags(gb, false, false, true, false);
+        assert_eq!(gb.cycles(), 16); // 8 + 8
+    });
+}
+
+/// XOR A, n8: $FF ^ $FF = $00.
+#[test]
+fn xor_n8() {
+    run_rom("xor_n8", |gb| {
+        assert_eq!(gb.registers().a, 0x00);
+        assert_flags(gb, true, false, false, false);
+        assert_eq!(gb.cycles(), 16); // 8 + 8
+    });
+}
+
+/// OR A, n8: $F0 | $0F = $FF.
+#[test]
+fn or_n8() {
+    run_rom("or_n8", |gb| {
+        assert_eq!(gb.registers().a, 0xFF);
+        assert_flags(gb, false, false, false, false);
+        assert_eq!(gb.cycles(), 16); // 8 + 8
+    });
+}

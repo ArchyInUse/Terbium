@@ -136,6 +136,13 @@ impl GameBoy {
             0x02 | 0x12 | 0x22 | 0x32 => format!("LD {}, A", R16MEM[r16_field]),
             0x0A | 0x1A | 0x2A | 0x3A => format!("LD A, {}", R16MEM[r16_field]),
 
+            // INC r16 / DEC r16: 00rr0011 / 00rr1011
+            0x03 | 0x13 | 0x23 | 0x33 => format!("INC {}", R16[r16_field]),
+            0x0B | 0x1B | 0x2B | 0x3B => format!("DEC {}", R16[r16_field]),
+
+            // ADD HL, r16: 00rr1001
+            0x09 | 0x19 | 0x29 | 0x39 => format!("ADD HL, {}", R16[r16_field]),
+
             // INC r8 / DEC r8: 00rrr100 / 00rrr101
             0x04 | 0x0C | 0x14 | 0x1C | 0x24 | 0x2C | 0x34 | 0x3C => format!("INC {r8_mid}"),
             0x05 | 0x0D | 0x15 | 0x1D | 0x25 | 0x2D | 0x35 | 0x3D => format!("DEC {r8_mid}"),
@@ -163,7 +170,15 @@ impl GameBoy {
             0xCD => format!("CALL ${n16:04X}"),
             0xEA => format!("LD [${n16:04X}], A"),
             0xFA => format!("LD A, [${n16:04X}]"),
-            0xFE => format!("CP A, ${n8:02X}"),
+
+            // ALU A, n8: 11ooo110
+            0xC6 | 0xCE | 0xD6 | 0xDE | 0xE6 | 0xEE | 0xF6 | 0xFE => {
+                let op = ALU[usize::from((opcode & 0b0011_1000) >> 3)];
+                format!("{op} A, ${n8:02X}")
+            }
+
+            // ADD SP, e8: the operand is signed, so show it as a signed number
+            0xE8 => format!("ADD SP, {}", n8 as i8),
 
             _ => format!("??? (${opcode:02X})"),
         }
