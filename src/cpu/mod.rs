@@ -299,6 +299,21 @@ impl Cpu {
                 4
             }
 
+            // INC r16 & DEC r16
+            0x03 | 0x13 | 0x23 | 0x33 | 
+            0x0B | 0x1B | 0x2B | 0x3B => {
+                // note: these instructions do not modify any flags.
+                let reg: u8 = (opcode & 0b00110000) >> 4;
+                let inc: bool = ((opcode & 0b00001000) >> 3) == 0x0;
+                let value: u16 = self.read_r16(reg);
+                if inc {
+                    self.write_r16(reg, value.wrapping_add(1));
+                } else {
+                    self.write_r16(reg, value.wrapping_sub(1));
+                }
+                8
+            }
+
             // AND A, r8 (0xA0..=0xA7, 10100<reg>)
             // &
             // AND A, n8 (0xE6)
