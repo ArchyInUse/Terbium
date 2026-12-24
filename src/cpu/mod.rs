@@ -125,6 +125,69 @@ impl Cpu {
                 16
             }
 
+            // LD [n16], SP
+            0x08 => {
+                let addr: u16 = self.fetch_word(bus);
+                let lo = (self.registers.sp & 0xFF) as u8;
+                let hi = ((self.registers.sp & 0xFF00) >> 8) as u8;
+                bus.write(addr, lo);
+                bus.write(addr.wrapping_add(1), hi);
+
+                20
+            }
+
+            // LDH [n8], A
+            0xE0 => {
+                let addr: u16 = 0xFF00 + self.fetch_byte(bus) as u16;
+                bus.write(addr, self.registers.a);
+                12
+            }
+
+            // LDH A, [n8]
+            0xF0 => {
+                let addr: u16 = 0xFF00 + self.fetch_byte(bus) as u16;
+                self.registers.a = bus.read(addr);
+                12
+            }
+
+            // LDH [C], A
+            0xE2 => {
+                let addr: u16 = 0xFF00 + self.registers.c as u16;
+                bus.write(addr, self.registers.a);
+                8
+            }
+
+            // LDH A, [C]
+            0xF2 => {
+                let addr: u16 = 0xFF00 + self.registers.c as u16;
+                self.registers.a = bus.read(addr);
+                8
+            }
+
+            // LD HL, SP + e8
+            0xF8 => {
+                let unsigned: u8 = self.fetch_byte(bus);
+                let e8: i8 = unsigned as i8;
+                let value: u16 = self.registers.sp.wrapping_add_signed(e8 as i16);
+                self.registers.set_register_pair(RegisterPairs::HL, value);
+                self.registers.set_flag(Flag::Zero, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+
+                let lo_e8: u8 = unsigned & 0x0F;
+                let lo_sp = (self.registers.sp as u8) & 0x0F;
+                self.registers.set_flag(Flag::HalfCarry, lo_e8 + lo_sp > 0x0F);
+
+                self.registers.set_flag(Flag::Carry, (self.registers.sp & 0xFF) + unsigned as u16 > 0xFF);
+
+                12
+            }
+
+            // LD SP, HL
+            0xF9 => {
+                self.registers.sp = self.registers.get_register_pair(RegisterPairs::HL);
+                8
+            }
+
             // JP n16
             0xC3 => {
                 let addr: u16 = self.fetch_word(bus);
