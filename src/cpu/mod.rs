@@ -572,6 +572,57 @@ impl Cpu {
                 4
             }
 
+            // RLCA
+            0x07 => {
+                let last_bit: u8 = (self.registers.a & 0b10000000) >> 7;
+                self.registers.a = (self.registers.a << 1) + last_bit;
+                self.registers.set_flag(Flag::Carry, last_bit == 1);
+
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, false);
+                4
+            }
+
+            // RRCA
+            0x0F => {
+                let first_bit: u8 = self.registers.a & 0b00000001;
+                self.registers.a = (self.registers.a >> 1) + (first_bit << 7);
+                self.registers.set_flag(Flag::Carry, first_bit == 1);
+
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, false); 
+                4
+            }
+            
+            // RLA
+            0x17 => {
+                let prev_carry: u8 = self.registers.get_flag(Flag::Carry) as u8;
+                let carry: u8 = (self.registers.a & 0b10000000) >> 7;
+                self.registers.a = (self.registers.a << 1) + prev_carry;
+                self.registers.set_flag(Flag::Carry, carry == 1);
+
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, false); 
+                4
+            }
+
+            // RRA
+            0x1F => {
+                let prev_carry: u8 = (self.registers.get_flag(Flag::Carry) as u8) << 7;
+                let carry = self.registers.a & 0b00000001;
+
+                self.registers.a = (self.registers.a >> 1) + prev_carry;
+                self.registers.set_flag(Flag::Carry, carry == 1);
+
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, false); 
+                4
+            }
+
             _ => panic!("Opcode {:#04X} not implemented", opcode),
         }
     }
