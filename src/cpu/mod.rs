@@ -213,6 +213,18 @@ impl Cpu {
                 12
             }
 
+            // JP NZ, n16
+            0xC2 => {
+                let jump: u16 = self.fetch_word(bus);
+                if self.registers.get_flag(Flag::Zero) {
+                    return 12;
+                }
+
+                self.registers.pc = jump;
+
+                16
+            }
+
             // JR Z, e8
             0x28 => {
                 let jump: i8 = self.fetch_byte(bus) as i8;
@@ -222,6 +234,70 @@ impl Cpu {
                 self.registers.pc = self.registers.pc.wrapping_add_signed(jump.into());
 
                 12
+            }
+
+            // JP Z, n16
+            0xCA => {
+                let jump: u16 = self.fetch_word(bus);
+                if !self.registers.get_flag(Flag::Zero) {
+                    return 12;
+                }
+
+                self.registers.pc = jump;
+
+                16
+            }
+
+            // JR NC, e8
+            0x30 => {
+                let jump: i8 = self.fetch_byte(bus) as i8;
+                if self.registers.get_flag(Flag::Carry) {
+                    return 8; 
+                }
+
+                self.registers.pc = self.registers.pc.wrapping_add_signed(jump as i16);
+
+                12
+            }
+
+            // JP NC, n16
+            0xD2 => {
+                let jump: u16 = self.fetch_word(bus);
+                if self.registers.get_flag(Flag::Carry) {
+                    return 12;
+                }
+
+                self.registers.pc = jump;
+
+                16
+            }
+
+            // JR C, e8
+            0x38 => {
+                let jump: i8 = self.fetch_byte(bus) as i8;
+                if self.registers.get_flag(Flag::Carry) {
+                    self.registers.pc = self.registers.pc.wrapping_add_signed(jump as i16);
+                    return 12;
+                }
+
+                8
+            }
+
+            // JP C, n16
+            0xDA => {
+                let jump: u16 = self.fetch_word(bus);
+                if self.registers.get_flag(Flag::Carry) {
+                    self.registers.pc = jump;
+                    return 16;
+                }
+
+                12
+            }
+
+            // JP HL
+            0xE9 => {
+                self.registers.pc = self.registers.get_register_pair(RegisterPairs::HL);
+                4
             }
 
             // PUSH r16
