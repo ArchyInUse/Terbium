@@ -323,6 +323,15 @@ impl Cpu {
                 24
             }
 
+            // RST addr
+            // 0b11<addr>111
+            0xC7 | 0xCF | 0xD7 | 0xDF | 0xE7 | 0xEF | 0xF7 | 0xFF => {
+                let target: u16 = (opcode & 0b00111000) as u16;
+                self.push_word_to_stack(bus, self.registers.pc); // return addr
+                self.registers.pc = target;
+                16
+            }
+
             // RET
             0xC9 => {
                 self.registers.pc = self.pop_word(bus);
