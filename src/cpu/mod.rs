@@ -10,12 +10,15 @@ use crate::{
 
 pub struct Cpu {
     registers: Registers,
+    // Interrupt Master Enable
+    IME: bool
 }
 
 impl Cpu {
     pub fn new() -> Self {
         Self {
             registers: Registers::new(),
+            IME: false
         }
     }
 
