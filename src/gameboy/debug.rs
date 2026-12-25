@@ -194,7 +194,16 @@ impl GameBoy {
             }
 
             0xC9 => "RET".to_string(),
+            0xC0 => "RET NZ".to_string(),
+            0xC8 => "RET Z".to_string(),
+            0xD0 => "RET NC".to_string(),
+            0xD8 => "RET C".to_string(),
+
             0xCD => format!("CALL ${n16:04X}"),
+            0xC4 => format!("CALL NZ, ${n16:04X}"),
+            0xCC => format!("CALL Z, ${n16:04X}"),
+            0xD4 => format!("CALL NC, ${n16:04X}"),
+            0xDC => format!("CALL C, ${n16:04X}"),
             0xEA => format!("LD [${n16:04X}], A"),
             0xFA => format!("LD A, [${n16:04X}]"),
 

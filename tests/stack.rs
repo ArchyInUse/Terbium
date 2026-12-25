@@ -1,4 +1,7 @@
-//! Stack behaviour: LD SP, CALL / RET, PUSH / POP, RST.
+//! Stack behaviour: LD SP, CALL / RET, PUSH / POP, RST, and the conditional
+//! CALL cc / RET cc (NZ / Z / NC / C, taken and not taken).
+//!
+//! Taken / not taken costs: CALL cc 24 / 12, RET cc 20 / 8.
 //!
 //! RST is a one-byte CALL to a fixed vector ($00, $08, ... $38).
 //!
@@ -165,5 +168,217 @@ fn rst_00() {
         // pass 1: 4 + 4 + 8 + 8 (JR not taken) + 12 + 16 (RST)
         // pass 2: 4 + 4 + 8 + 12 (JR taken), then 4 (NOP)
         assert_eq!(gb.cycles(), 84);
+    });
+}
+
+/// OR A on a non-zero A clears Z and C, so CALL NZ calls the routine (INC D / RET) and comes back.
+#[test]
+fn call_nz_taken() {
+    run_rom("call_nz_taken", |gb| {
+        assert_eq!(gb.registers().d, 0x01);
+        assert_eq!(gb.registers().sp, 0xD000); // RET popped what CALL pushed
+        assert_eq!(gb.read(0xCFFF), 0x00); // return address $0009, high byte
+        assert_eq!(gb.read(0xCFFE), 0x09); // low byte
+        // 12 (LD SP) + 8 + 4 + 24 (CALL taken) + 4 (INC D) + 16 (RET) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 84);
+    });
+}
+
+/// XOR A, A sets Z, so CALL NZ falls through: nothing is pushed, and the LD C after it
+/// runs (so both operand bytes were still read).
+#[test]
+fn call_nz_not_taken() {
+    run_rom("call_nz_not_taken", |gb| {
+        assert_eq!(gb.registers().d, 0x00);
+        assert_eq!(gb.registers().c, 0x11);
+        assert_eq!(gb.registers().sp, 0xD000);
+        assert_eq!(gb.read(0xCFFE), 0x00); // nothing was pushed
+        // 12 (LD SP) + 4 + 12 (CALL not taken) + 8 (LD C) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 52);
+    });
+}
+
+/// Inside the routine, oR A on a non-zero A clears Z and C, so RET NZ returns straight away and
+/// the LD C after it never runs.
+#[test]
+fn ret_nz_taken() {
+    run_rom("ret_nz_taken", |gb| {
+        assert_eq!(gb.registers().c, 0x00);
+        assert_eq!(gb.registers().sp, 0xD000);
+        assert_eq!(gb.read(0xCFFE), 0x06); // CALL pushed $0006 (the JR after it)
+        // 12 (LD SP) + 24 (CALL) + 8 + 4 + 20 (RET taken) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 84);
+    });
+}
+
+/// Inside the routine, xOR A, A sets Z, so RET NZ doesn't pop. The LD C
+/// runs and the plain RET returns instead.
+#[test]
+fn ret_nz_not_taken() {
+    run_rom("ret_nz_not_taken", |gb| {
+        assert_eq!(gb.registers().c, 0x11);
+        assert_eq!(gb.registers().sp, 0xD000);
+        // 12 (LD SP) + 24 (CALL) + 4 + 8 (RET not taken) + 8 (LD C) + 16 (RET)
+        // + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 88);
+    });
+}
+
+/// XOR A, A sets Z, so CALL Z calls the routine (INC D / RET) and comes back.
+#[test]
+fn call_z_taken() {
+    run_rom("call_z_taken", |gb| {
+        assert_eq!(gb.registers().d, 0x01);
+        assert_eq!(gb.registers().sp, 0xD000); // RET popped what CALL pushed
+        assert_eq!(gb.read(0xCFFF), 0x00); // return address $0007, high byte
+        assert_eq!(gb.read(0xCFFE), 0x07); // low byte
+        // 12 (LD SP) + 4 + 24 (CALL taken) + 4 (INC D) + 16 (RET) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 76);
+    });
+}
+
+/// OR A on a non-zero A clears Z and C, so CALL Z falls through: nothing is pushed, and the LD C after it
+/// runs (so both operand bytes were still read).
+#[test]
+fn call_z_not_taken() {
+    run_rom("call_z_not_taken", |gb| {
+        assert_eq!(gb.registers().d, 0x00);
+        assert_eq!(gb.registers().c, 0x11);
+        assert_eq!(gb.registers().sp, 0xD000);
+        assert_eq!(gb.read(0xCFFE), 0x00); // nothing was pushed
+        // 12 (LD SP) + 8 + 4 + 12 (CALL not taken) + 8 (LD C) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 60);
+    });
+}
+
+/// Inside the routine, xOR A, A sets Z, so RET Z returns straight away and
+/// the LD C after it never runs.
+#[test]
+fn ret_z_taken() {
+    run_rom("ret_z_taken", |gb| {
+        assert_eq!(gb.registers().c, 0x00);
+        assert_eq!(gb.registers().sp, 0xD000);
+        assert_eq!(gb.read(0xCFFE), 0x06); // CALL pushed $0006 (the JR after it)
+        // 12 (LD SP) + 24 (CALL) + 4 + 20 (RET taken) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 76);
+    });
+}
+
+/// Inside the routine, oR A on a non-zero A clears Z and C, so RET Z doesn't pop. The LD C
+/// runs and the plain RET returns instead.
+#[test]
+fn ret_z_not_taken() {
+    run_rom("ret_z_not_taken", |gb| {
+        assert_eq!(gb.registers().c, 0x11);
+        assert_eq!(gb.registers().sp, 0xD000);
+        // 12 (LD SP) + 24 (CALL) + 8 + 4 + 8 (RET not taken) + 8 (LD C) + 16 (RET)
+        // + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 96);
+    });
+}
+
+/// OR A on a non-zero A clears Z and C, so CALL NC calls the routine (INC D / RET) and comes back.
+#[test]
+fn call_nc_taken() {
+    run_rom("call_nc_taken", |gb| {
+        assert_eq!(gb.registers().d, 0x01);
+        assert_eq!(gb.registers().sp, 0xD000); // RET popped what CALL pushed
+        assert_eq!(gb.read(0xCFFF), 0x00); // return address $0009, high byte
+        assert_eq!(gb.read(0xCFFE), 0x09); // low byte
+        // 12 (LD SP) + 8 + 4 + 24 (CALL taken) + 4 (INC D) + 16 (RET) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 84);
+    });
+}
+
+/// $FF + $01 sets C, so CALL NC falls through: nothing is pushed, and the LD C after it
+/// runs (so both operand bytes were still read).
+#[test]
+fn call_nc_not_taken() {
+    run_rom("call_nc_not_taken", |gb| {
+        assert_eq!(gb.registers().d, 0x00);
+        assert_eq!(gb.registers().c, 0x11);
+        assert_eq!(gb.registers().sp, 0xD000);
+        assert_eq!(gb.read(0xCFFE), 0x00); // nothing was pushed
+        // 12 (LD SP) + 8 + 8 + 4 + 12 (CALL not taken) + 8 (LD C) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 68);
+    });
+}
+
+/// Inside the routine, oR A on a non-zero A clears Z and C, so RET NC returns straight away and
+/// the LD C after it never runs.
+#[test]
+fn ret_nc_taken() {
+    run_rom("ret_nc_taken", |gb| {
+        assert_eq!(gb.registers().c, 0x00);
+        assert_eq!(gb.registers().sp, 0xD000);
+        assert_eq!(gb.read(0xCFFE), 0x06); // CALL pushed $0006 (the JR after it)
+        // 12 (LD SP) + 24 (CALL) + 8 + 4 + 20 (RET taken) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 84);
+    });
+}
+
+/// Inside the routine, $FF + $01 sets C, so RET NC doesn't pop. The LD C
+/// runs and the plain RET returns instead.
+#[test]
+fn ret_nc_not_taken() {
+    run_rom("ret_nc_not_taken", |gb| {
+        assert_eq!(gb.registers().c, 0x11);
+        assert_eq!(gb.registers().sp, 0xD000);
+        // 12 (LD SP) + 24 (CALL) + 8 + 8 + 4 + 8 (RET not taken) + 8 (LD C) + 16 (RET)
+        // + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 104);
+    });
+}
+
+/// $FF + $01 sets C, so CALL C calls the routine (INC D / RET) and comes back.
+#[test]
+fn call_c_taken() {
+    run_rom("call_c_taken", |gb| {
+        assert_eq!(gb.registers().d, 0x01);
+        assert_eq!(gb.registers().sp, 0xD000); // RET popped what CALL pushed
+        assert_eq!(gb.read(0xCFFF), 0x00); // return address $000B, high byte
+        assert_eq!(gb.read(0xCFFE), 0x0B); // low byte
+        // 12 (LD SP) + 8 + 8 + 4 + 24 (CALL taken) + 4 (INC D) + 16 (RET) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 92);
+    });
+}
+
+/// OR A on a non-zero A clears Z and C, so CALL C falls through: nothing is pushed, and the LD C after it
+/// runs (so both operand bytes were still read).
+#[test]
+fn call_c_not_taken() {
+    run_rom("call_c_not_taken", |gb| {
+        assert_eq!(gb.registers().d, 0x00);
+        assert_eq!(gb.registers().c, 0x11);
+        assert_eq!(gb.registers().sp, 0xD000);
+        assert_eq!(gb.read(0xCFFE), 0x00); // nothing was pushed
+        // 12 (LD SP) + 8 + 4 + 12 (CALL not taken) + 8 (LD C) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 60);
+    });
+}
+
+/// Inside the routine, $FF + $01 sets C, so RET C returns straight away and
+/// the LD C after it never runs.
+#[test]
+fn ret_c_taken() {
+    run_rom("ret_c_taken", |gb| {
+        assert_eq!(gb.registers().c, 0x00);
+        assert_eq!(gb.registers().sp, 0xD000);
+        assert_eq!(gb.read(0xCFFE), 0x06); // CALL pushed $0006 (the JR after it)
+        // 12 (LD SP) + 24 (CALL) + 8 + 8 + 4 + 20 (RET taken) + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 92);
+    });
+}
+
+/// Inside the routine, oR A on a non-zero A clears Z and C, so RET C doesn't pop. The LD C
+/// runs and the plain RET returns instead.
+#[test]
+fn ret_c_not_taken() {
+    run_rom("ret_c_not_taken", |gb| {
+        assert_eq!(gb.registers().c, 0x11);
+        assert_eq!(gb.registers().sp, 0xD000);
+        // 12 (LD SP) + 24 (CALL) + 8 + 4 + 8 (RET not taken) + 8 (LD C) + 16 (RET)
+        // + 12 (JR) + 4 (NOP)
+        assert_eq!(gb.cycles(), 96);
     });
 }
