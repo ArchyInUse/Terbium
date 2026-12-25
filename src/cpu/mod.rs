@@ -323,6 +323,57 @@ impl Cpu {
                 24
             }
 
+            // CALL NZ, n16
+            0xC4 => {
+                let addr: u16 = self.fetch_word(bus); // must move first
+                if self.registers.get_flag(Flag::Zero) {
+                    return 12;
+                }
+
+                self.push_word_to_stack(bus, self.registers.pc); 
+                self.registers.pc = addr;
+
+                24
+            }
+
+            // CALL Z, n16
+            0xCC => {
+                let addr: u16 = self.fetch_word(bus); // must move first
+                if !self.registers.get_flag(Flag::Zero) {
+                    return 12;
+                }
+
+                self.push_word_to_stack(bus, self.registers.pc); 
+                self.registers.pc = addr;
+
+                24
+            }
+
+            // CALL NC, n16
+            0xD4 => {
+                let addr: u16 = self.fetch_word(bus); // must move first
+                if self.registers.get_flag(Flag::Carry) {
+                    return 12;
+                }
+
+                self.push_word_to_stack(bus, self.registers.pc); 
+                self.registers.pc = addr;
+
+                24
+            }
+
+            // CALL C, n16
+            0xDC => {
+                let addr: u16 = self.fetch_word(bus); // must move first
+                if self.registers.get_flag(Flag::Carry) {
+                    self.push_word_to_stack(bus, self.registers.pc); 
+                    self.registers.pc = addr;
+                    return 24;
+                }
+
+                12
+            }
+
             // RST addr
             // 0b11<addr>111
             0xC7 | 0xCF | 0xD7 | 0xDF | 0xE7 | 0xEF | 0xF7 | 0xFF => {
@@ -336,6 +387,49 @@ impl Cpu {
             0xC9 => {
                 self.registers.pc = self.pop_word(bus);
                 16
+            }
+
+            // RET NZ
+            0xC0 => {
+                if self.registers.get_flag(Flag::Zero) {
+                    return 8;
+                }
+
+                self.registers.pc = self.pop_word(bus);
+
+                20
+            }
+
+            // RET Z
+            0xC8 => {
+                if !self.registers.get_flag(Flag::Zero) {
+                    return 8;
+                }
+
+                self.registers.pc = self.pop_word(bus);
+
+                20
+            }
+
+            // RET NC
+            0xD0 => {
+                if self.registers.get_flag(Flag::Carry) {
+                    return 8;
+                }
+
+                self.registers.pc = self.pop_word(bus);
+
+                20
+            }
+
+            // RET C
+            0xD8 => {
+                if self.registers.get_flag(Flag::Carry) {
+                    self.registers.pc = self.pop_word(bus);
+                    return 20;
+                }
+
+                8
             }
 
             // first range: ADD A, r8 (0x80..=0x87)
