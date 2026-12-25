@@ -1,7 +1,9 @@
 //! Load instructions: LD r8, n8 / LD r16, n16 / LD r8, r8 / LD [r16], A /
-//! LD A, [r16] (including [HL+] and [HL-]) / LD [n16], A / LD A, [n16].
+//! LD A, [r16] (including [HL+] and [HL-]) / LD [n16], A / LD A, [n16] /
+//! LD [n16], SP / LDH [n8] and [C] (both directions) / LD HL, SP + e8 / LD SP, HL.
 //!
-//! Loads never touch the flags.
+//! Loads never touch the flags, except LD HL, SP + e8, which sets them like
+//! ADD SP, e8: Z = 0, N = 0, H and C from the low byte.
 //!
 //! Each test runs `tests/asm/<test name>.asm`.
 
@@ -126,5 +128,94 @@ fn loads_leave_flags_alone() {
         assert_eq!(r.get_register_pair(RegisterPairs::HL), 0xC001);
         assert_eq!(r.get_register_pair(RegisterPairs::DE), 0x1234);
         assert_flags(gb, true, false, true, true);
+    });
+}
+
+/// LD [n16], SP stores SP little-endian: low byte at the address, high byte after it.
+#[test]
+fn ld_n16_sp_stores_little_endian() {
+    run_rom("ld_n16_sp_stores_little_endian", |gb| {
+        assert_eq!(gb.read(0xC000), 0xCD); // low byte
+        assert_eq!(gb.read(0xC001), 0xAB); // high byte
+        assert_eq!(gb.registers().sp, 0xABCD); // SP itself is untouched
+        assert_eq!(gb.pc(), 0x0006);
+        assert_eq!(gb.cycles(), 32); // 12 + 20
+    });
+}
+
+/// LDH [n8], A writes to $FF00 + n8, and LDH A, [n8] reads it back.
+#[test]
+fn ldh_n8_store_and_load() {
+    run_rom("ldh_n8_store_and_load", |gb| {
+        assert_eq!(gb.read(0xFF80), 0x42);
+        assert_eq!(gb.read(0x0080), 0x00); // the offset is added to $FF00, not used alone
+        assert_eq!(gb.registers().a, 0x42);
+        assert_eq!(gb.cycles(), 40); // 8 + 12 + 8 + 12
+    });
+}
+
+/// LDH [C], A and LDH A, [C] use $FF00 + C.
+#[test]
+fn ldh_c_store_and_load() {
+    run_rom("ldh_c_store_and_load", |gb| {
+        assert_eq!(gb.read(0xFF85), 0x37);
+        assert_eq!(gb.registers().a, 0x37);
+        assert_eq!(gb.cycles(), 40); // 5 * 8
+    });
+}
+
+/// Offsets $00 and $FF reach the two ends of the $FF00-$FFFF range.
+#[test]
+fn ldh_offset_edges() {
+    run_rom("ldh_offset_edges", |gb| {
+        assert_eq!(gb.read(0xFF00), 0x5A);
+        assert_eq!(gb.read(0xFFFF), 0xA5);
+        assert_eq!(gb.cycles(), 40); // 8 + 12 + 8 + 12
+    });
+}
+
+/// LD HL, SP + 5: HL gets the sum, SP is unchanged, no carries.
+#[test]
+fn ld_hl_sp_e8_positive() {
+    run_rom("ld_hl_sp_e8_positive", |gb| {
+        assert_eq!(gb.registers().get_register_pair(RegisterPairs::HL), 0xD005);
+        assert_eq!(gb.registers().sp, 0xD000);
+        assert_flags(gb, false, false, false, false);
+        assert_eq!(gb.cycles(), 24); // 12 + 12
+    });
+}
+
+/// LD HL, SP - 1: the operand byte is $FF. HL goes down by one, but H and C
+/// come from adding the raw $FF to SP's low byte ($05 + $FF), so both are set.
+#[test]
+fn ld_hl_sp_e8_negative_sets_flags() {
+    run_rom("ld_hl_sp_e8_negative_sets_flags", |gb| {
+        assert_eq!(gb.registers().get_register_pair(RegisterPairs::HL), 0xD004);
+        assert_eq!(gb.registers().sp, 0xD005);
+        assert_flags(gb, false, false, true, true);
+        assert_eq!(gb.cycles(), 24); // 12 + 12
+    });
+}
+
+/// SUB A, A sets Z and N first. $FFFF + 1 wraps to $0000 in HL, but Z and N
+/// still end up cleared.
+#[test]
+fn ld_hl_sp_e8_clears_zero_and_subtract() {
+    run_rom("ld_hl_sp_e8_clears_zero_and_subtract", |gb| {
+        assert_eq!(gb.registers().get_register_pair(RegisterPairs::HL), 0x0000);
+        assert_eq!(gb.registers().sp, 0xFFFF);
+        assert_flags(gb, false, false, true, true);
+        assert_eq!(gb.cycles(), 28); // 12 + 4 + 12
+    });
+}
+
+/// LD SP, HL copies HL into SP and leaves the flags from SUB A, A alone.
+#[test]
+fn ld_sp_hl() {
+    run_rom("ld_sp_hl", |gb| {
+        assert_eq!(gb.registers().sp, 0xC123);
+        assert_eq!(gb.registers().get_register_pair(RegisterPairs::HL), 0xC123);
+        assert_flags(gb, true, true, false, false);
+        assert_eq!(gb.cycles(), 24); // 4 + 12 + 8
     });
 }

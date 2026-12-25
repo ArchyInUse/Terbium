@@ -6,6 +6,9 @@
 //!   H: carry out of bit 3 (or borrow into bit 4 for subtraction)
 //!   C: carry out of bit 7 (or borrow, for subtraction)
 //!
+//! Also the flag instructions: CPL (flips A, sets N and H), SCF (sets C),
+//! CCF (flips C). SCF and CCF clear N and H. None of them touch Z.
+//!
 //! Each test runs `tests/asm/<test name>.asm`.
 
 mod common;
@@ -101,5 +104,81 @@ fn add_after_sub_clears_subtract_flag() {
     run_rom("add_after_sub_clears_subtract_flag", |gb| {
         assert_eq!(gb.registers().a, 0x06);
         assert_flags(gb, false, false, false, false);
+    });
+}
+
+/// CPL flips every bit of A and sets N and H.
+#[test]
+fn cpl_flips_every_bit() {
+    run_rom("cpl_flips_every_bit", |gb| {
+        assert_eq!(gb.registers().a, 0xCA); // !$35
+        assert_flags(gb, false, true, true, false);
+        assert_eq!(gb.cycles(), 12); // 8 + 4
+    });
+}
+
+/// CPL leaves Z and C alone. $FF + $01 sets Z, H and C; after CPL A is $FF
+/// but Z is still set, because CPL doesn't recalculate it.
+#[test]
+fn cpl_keeps_zero_and_carry() {
+    run_rom("cpl_keeps_zero_and_carry", |gb| {
+        assert_eq!(gb.registers().a, 0xFF);
+        assert_flags(gb, true, true, true, true);
+        assert_eq!(gb.cycles(), 24); // 8 + 8 + 4 + 4
+    });
+}
+
+/// DEC A from $00 sets N and H. SCF sets C and clears both.
+#[test]
+fn scf_clears_subtract_and_half_carry() {
+    run_rom("scf_clears_subtract_and_half_carry", |gb| {
+        assert_eq!(gb.registers().a, 0xFF);
+        assert_flags(gb, false, false, false, true);
+        assert_eq!(gb.cycles(), 12); // 4 + 4 + 4
+    });
+}
+
+/// XOR A sets Z. SCF leaves it set.
+#[test]
+fn scf_keeps_zero() {
+    run_rom("scf_keeps_zero", |gb| {
+        assert_flags(gb, true, false, false, true);
+        assert_eq!(gb.cycles(), 8); // 4 + 4
+    });
+}
+
+/// XOR A clears C, so CCF sets it. Z stays set.
+#[test]
+fn ccf_sets_carry_when_clear() {
+    run_rom("ccf_sets_carry_when_clear", |gb| {
+        assert_flags(gb, true, false, false, true);
+        assert_eq!(gb.cycles(), 8); // 4 + 4
+    });
+}
+
+/// $FF + $01 sets Z, H and C. CCF clears C and H, and leaves Z.
+#[test]
+fn ccf_clears_carry_when_set() {
+    run_rom("ccf_clears_carry_when_set", |gb| {
+        assert_flags(gb, true, false, false, false);
+        assert_eq!(gb.cycles(), 24); // 8 + 8 + 4 + 4
+    });
+}
+
+/// DEC A from $00 sets N and H with C clear. CCF sets C and clears N and H.
+#[test]
+fn ccf_clears_subtract_and_half_carry() {
+    run_rom("ccf_clears_subtract_and_half_carry", |gb| {
+        assert_flags(gb, false, false, false, true);
+        assert_eq!(gb.cycles(), 12); // 4 + 4 + 4
+    });
+}
+
+/// SCF then CCF: set, then flipped back to clear.
+#[test]
+fn scf_then_ccf_clears_carry() {
+    run_rom("scf_then_ccf_clears_carry", |gb| {
+        assert_flags(gb, true, false, false, false);
+        assert_eq!(gb.cycles(), 12); // 4 + 4 + 4
     });
 }

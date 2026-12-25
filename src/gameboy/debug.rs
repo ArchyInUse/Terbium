@@ -120,6 +120,8 @@ impl GameBoy {
         let r8_low = R8[usize::from(opcode & 0b0000_0111)];
         let r8_mid = R8[usize::from((opcode & 0b0011_1000) >> 3)];
         let r16_field = usize::from((opcode & 0b0011_0000) >> 4);
+        // e8 operands (ADD SP / LD HL, SP + e8) shown as a signed number
+        let e8 = n8 as i8;
 
         match opcode {
             0x00 => "NOP".to_string(),
@@ -147,9 +149,23 @@ impl GameBoy {
             0x04 | 0x0C | 0x14 | 0x1C | 0x24 | 0x2C | 0x34 | 0x3C => format!("INC {r8_mid}"),
             0x05 | 0x0D | 0x15 | 0x1D | 0x25 | 0x2D | 0x35 | 0x3D => format!("DEC {r8_mid}"),
 
+            // accumulator rotates, DAA and the flag instructions: 00ooo111
+            0x07 => "RLCA".to_string(),
+            0x0F => "RRCA".to_string(),
+            0x17 => "RLA".to_string(),
+            0x1F => "RRA".to_string(),
+            0x27 => "DAA".to_string(),
+            0x2F => "CPL".to_string(),
+            0x37 => "SCF".to_string(),
+            0x3F => "CCF".to_string(),
+
+            0x08 => format!("LD [${n16:04X}], SP"),
+
             0x18 => format!("JR ${jr_target:04X}"),
             0x20 => format!("JR NZ, ${jr_target:04X}"),
             0x28 => format!("JR Z, ${jr_target:04X}"),
+            0x30 => format!("JR NC, ${jr_target:04X}"),
+            0x38 => format!("JR C, ${jr_target:04X}"),
 
             // LD r8, r8: 01dddsss (0x76 would be LD [HL], [HL], which is HALT instead)
             0x76 => "HALT".to_string(),
@@ -166,10 +182,30 @@ impl GameBoy {
             0xC5 | 0xD5 | 0xE5 | 0xF5 => format!("PUSH {}", R16STK[r16_field]),
 
             0xC3 => format!("JP ${n16:04X}"),
+            0xC2 => format!("JP NZ, ${n16:04X}"),
+            0xCA => format!("JP Z, ${n16:04X}"),
+            0xD2 => format!("JP NC, ${n16:04X}"),
+            0xDA => format!("JP C, ${n16:04X}"),
+            0xE9 => "JP HL".to_string(),
+
+            // RST: 11vvv111, the target is just the opcode's bits 3-5 left in place
+            0xC7 | 0xCF | 0xD7 | 0xDF | 0xE7 | 0xEF | 0xF7 | 0xFF => {
+                format!("RST ${:02X}", opcode & 0b0011_1000)
+            }
+
             0xC9 => "RET".to_string(),
             0xCD => format!("CALL ${n16:04X}"),
             0xEA => format!("LD [${n16:04X}], A"),
             0xFA => format!("LD A, [${n16:04X}]"),
+
+            // LDH: the address is $FF00 + n8 or $FF00 + C
+            0xE0 => format!("LDH [$FF{n8:02X}], A"),
+            0xF0 => format!("LDH A, [$FF{n8:02X}]"),
+            0xE2 => "LDH [C], A".to_string(),
+            0xF2 => "LDH A, [C]".to_string(),
+
+            0xF8 => format!("LD HL, SP{e8:+}"),
+            0xF9 => "LD SP, HL".to_string(),
 
             // ALU A, n8: 11ooo110
             0xC6 | 0xCE | 0xD6 | 0xDE | 0xE6 | 0xEE | 0xF6 | 0xFE => {
@@ -178,7 +214,7 @@ impl GameBoy {
             }
 
             // ADD SP, e8: the operand is signed, so show it as a signed number
-            0xE8 => format!("ADD SP, {}", n8 as i8),
+            0xE8 => format!("ADD SP, {e8}"),
 
             _ => format!("??? (${opcode:02X})"),
         }

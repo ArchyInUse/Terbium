@@ -1,4 +1,6 @@
-//! Stack behaviour: LD SP, CALL / RET, PUSH / POP.
+//! Stack behaviour: LD SP, CALL / RET, PUSH / POP, RST.
+//!
+//! RST is a one-byte CALL to a fixed vector ($00, $08, ... $38).
 //!
 //! The stack grows downwards. A push writes the high byte at SP - 1 and the
 //! low byte at SP - 2, so the value ends up little-endian in memory.
@@ -107,5 +109,61 @@ fn push_wraps_below_zero() {
         assert_eq!(gb.registers().get_register_pair(RegisterPairs::DE), 0xABCD);
         assert_eq!(gb.registers().sp, 0x0000);
         assert_eq!(gb.cycles(), 52); // 12 + 12 + 16 + 12
+    });
+}
+
+/// RST $38 pushes the address after it and jumps to $0038, where INC B / RET
+/// brings it back.
+///
+/// Layout: $0000 LD SP | $0003 JP $003A | $0038 INC B | $0039 RET
+///         $003A RST $38 | $003B NOP
+#[test]
+fn rst_38_calls_and_returns() {
+    run_rom("rst_38_calls_and_returns", |gb| {
+        assert_eq!(gb.registers().b, 0x01);
+        assert_eq!(gb.registers().sp, 0xD000);
+        assert_eq!(gb.read(0xCFFF), 0x00); // return address $003B, high byte
+        assert_eq!(gb.read(0xCFFE), 0x3B); // low byte
+        assert_eq!(gb.pc(), 0x003C);
+        // 12 (LD SP) + 16 (JP) + 16 (RST) + 4 (INC) + 16 (RET) + 4 (NOP)
+        assert_eq!(gb.cycles(), 68);
+    });
+}
+
+/// Each vector $08-$38 holds LD A, <its own address> / LD [HL+], A / RET.
+/// Calling them from $38 down to $08 must write their addresses in that order.
+#[test]
+fn rst_every_vector() {
+    run_rom("rst_every_vector", |gb| {
+        let written: Vec<u8> = (0xC000..=0xC006).map(|addr| gb.read(addr)).collect();
+        assert_eq!(written, [0x38, 0x30, 0x28, 0x20, 0x18, 0x10, 0x08]);
+        assert_eq!(gb.registers().get_register_pair(RegisterPairs::HL), 0xC007);
+        assert_eq!(gb.registers().sp, 0xD000);
+        // the last RST ($08) sat at $0048, so it pushed $0049
+        assert_eq!(gb.read(0xCFFF), 0x00);
+        assert_eq!(gb.read(0xCFFE), 0x49);
+        assert_eq!(gb.pc(), 0x0049);
+        // 16 (JP) + 12 (LD SP) + 12 (LD HL) + 7 * (16 RST + 8 LD A + 8 LD [HL+] + 16 RET)
+        assert_eq!(gb.cycles(), 376);
+    });
+}
+
+/// RST $00 jumps back to the start of the program. The first pass counts D to
+/// 1 and calls RST $00; the second pass counts D to 2 and jumps to the end.
+///
+/// Layout: $0000 INC D | $0001 LD A, D | $0002 CP A, 2 | $0004 JR Z, $000A
+///         $0006 LD SP | $0009 RST $00 | $000A NOP
+#[test]
+fn rst_00() {
+    run_rom("rst_00", |gb| {
+        assert_eq!(gb.registers().d, 0x02);
+        assert_eq!(gb.registers().sp, 0xCFFE); // never returned
+        assert_eq!(gb.read(0xCFFF), 0x00); // return address $000A, high byte
+        assert_eq!(gb.read(0xCFFE), 0x0A); // low byte
+        assert_eq!(gb.pc(), 0x000B);
+        assert_flags(gb, true, true, false, false); // from the last CP
+        // pass 1: 4 + 4 + 8 + 8 (JR not taken) + 12 + 16 (RST)
+        // pass 2: 4 + 4 + 8 + 12 (JR taken), then 4 (NOP)
+        assert_eq!(gb.cycles(), 84);
     });
 }
