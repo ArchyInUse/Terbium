@@ -623,6 +623,45 @@ impl Cpu {
                 4
             }
 
+            // DAA -> Decimal Adjust Accumilator
+            0x27 => {
+                // this instruction changes a number such that it fits the BCD representation.
+                // This specific implementation follows the rules in gbdev.io
+                // https://rgbds.gbdev.io/docs/v1.0.4/gbz80.7#DAA
+
+                let s: bool = self.registers.get_flag(Flag::Subtraction);
+                let hc: bool = self.registers.get_flag(Flag::HalfCarry);
+                let c: bool = self.registers.get_flag(Flag::Carry);
+
+                if s
+                {
+                    let mut adjust: u8 = 0;
+                    if hc {
+                        adjust += 0x6; // cannot overflow
+                    }
+                    if c {
+                        adjust += 0x60;
+                    }
+                    self.registers.a = self.registers.a.wrapping_sub(adjust);
+
+                } else {
+                    let mut adjust: u8 = 0;
+                    if hc || self.registers.a & 0xF > 0x9 {
+                        adjust += 0x6;
+                    }
+                    if c || self.registers.a > 0x99 {
+                        adjust += 0x60;
+                        self.registers.set_flag(Flag::Carry, true);
+                    }
+                    self.registers.a = self.registers.a.wrapping_add(adjust);
+                }
+
+                self.registers.set_flag(Flag::Zero, self.registers.a == 0);
+                self.registers.set_flag(Flag::HalfCarry, false);
+
+                4
+            }
+
             _ => panic!("Opcode {:#04X} not implemented", opcode),
         }
     }
