@@ -225,6 +225,22 @@ impl GameBoy {
             // ADD SP, e8: the operand is signed, so show it as a signed number
             0xE8 => format!("ADD SP, {e8}"),
 
+            // CB prefix: the next byte is the real opcode, 0booooorrr
+            //   $00-$3F: rotate / shift / SWAP, bits 3-5 pick the operation
+            //   $40-$FF: BIT / RES / SET, bits 6-7 pick which, bits 3-5 the bit index
+            0xCB => {
+                const CB_OPS: [&str; 8] = ["RLC", "RRC", "RL", "RR", "SLA", "SRA", "SWAP", "SRL"];
+                let cb = n8;
+                let reg = R8[usize::from(cb & 0b0000_0111)];
+                let field = usize::from((cb & 0b0011_1000) >> 3);
+                match cb >> 6 {
+                    0 => format!("{} {reg}", CB_OPS[field]),
+                    1 => format!("BIT {field}, {reg}"),
+                    2 => format!("RES {field}, {reg}"),
+                    _ => format!("SET {field}, {reg}"),
+                }
+            }
+
             _ => format!("??? (${opcode:02X})"),
         }
     }
