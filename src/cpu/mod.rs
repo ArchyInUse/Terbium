@@ -790,6 +790,10 @@ impl Cpu {
                 4
             }
 
+            0xCB => {
+                self.execute_cb_instruction(bus)
+            }
+
             _ => panic!("Opcode {:#04X} not implemented", opcode),
         }
     }
@@ -929,4 +933,202 @@ impl Cpu {
 
         diff
     }
+
+    fn execute_cb_instruction(&mut self, bus: &mut Bus) -> u8 {
+        let opcode: u8 = self.fetch_byte(bus);
+        let reg: u8 = opcode & 0b00000111;
+        match opcode {
+            // RLC - left rotate and maintain carry
+            0x00..=0x07 => {
+                let value: u8 = self.read_r8(reg, bus);
+                let last_bit: u8 = (value & 0b10000000) >> 7;
+                let res: u8 = (value << 1) + last_bit;
+                self.registers.set_flag(Flag::Carry, last_bit == 0x1);
+                self.write_r8(reg, bus, res);
+
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, res == 0);
+
+                // [HL] accessed
+                if reg == 0x6 {
+                    return 16;
+                }
+                8
+            }
+            // RRC - right rotate and maintain carry
+            0x08..=0x0F => {
+                let value: u8 = self.read_r8(reg, bus);
+                let first_bit: u8 = value & 0b00000001;
+                let res: u8 = (value >> 1) + (first_bit << 7);
+                self.registers.set_flag(Flag::Carry, first_bit == 1);
+                self.write_r8(reg, bus, res);
+
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, res == 0);
+
+                if reg == 0x6 {
+                    return 16;
+                }
+                8
+            }
+            // RL
+            0x10..=0x17 => {
+                // rotate left, last bit becomes the new carry, old carry replaces first bit
+                let value: u8 = self.read_r8(reg, bus);
+                let last_bit: u8 = (value & 0b10000000) >> 7;
+                let c: u8 = self.registers.get_flag(Flag::Carry) as u8;
+                let res: u8 = (value << 1) + c;
+                self.registers.set_flag(Flag::Carry, last_bit == 1);
+
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, res == 0);
+
+                self.write_r8(reg, bus, res);
+
+                if reg == 0x6 {
+                    return 16;
+                }
+                8
+            }
+            // RR
+            0x18..=0x1F => {
+                // rotate right, first bit becomes new carry, old carry replaces last bit
+                let value: u8 = self.read_r8(reg, bus);
+                let first_bit: u8 = value & 0b00000001;
+                let c: u8 = self.registers.get_flag(Flag::Carry) as u8;
+                let res: u8 = (value >> 1) + (c << 7);
+                self.registers.set_flag(Flag::Carry, first_bit == 0x1);
+
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, res == 0);
+
+                self.write_r8(reg, bus, res);
+
+                if reg == 0x6 {
+                    return 16;
+                }
+                8
+            }
+            // SLA - arithmetic shift left
+            0x20..=0x27 => {
+                let value: u8 = self.read_r8(reg, bus);
+                let carry: bool = ((value & 0b10000000) >> 7) == 0x1;
+                let res: u8 = value << 1;
+                self.registers.set_flag(Flag::Carry, carry);
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, res == 0);
+                self.write_r8(reg, bus, res);
+
+                if reg == 0x6 {
+                    return 16;
+                }
+                8 
+            }
+            // SRA - arithmetic shift right
+            0x28..=0x2F => {
+                let value: u8 = self.read_r8(reg, bus);
+                let carry: bool = (value & 0b00000001) == 0x1;
+                let last_bit: u8 = value & 0b10000000;
+                let res: u8 = (value >> 1) + last_bit;
+
+                self.registers.set_flag(Flag::Carry, carry);
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, res == 0);
+
+                self.write_r8(reg, bus, res);
+
+                if reg == 0x6 {
+                    return 16;
+                }
+                8 
+            }
+            // SWAP - swap upper and lower nibbles
+            0x30..=0x37 => {
+                let value: u8 = self.read_r8(reg, bus);
+                let lo_nibble: u8 = (value & 0b00001111) << 4;
+                let hi_nibble: u8 = (value & 0b11110000) >> 4;
+                let res: u8 = lo_nibble | hi_nibble;
+
+                self.write_r8(reg, bus, lo_nibble | hi_nibble);
+                self.registers.set_flag(Flag::Carry, false);
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, res == 0);
+
+                if reg == 0x6 {
+                    return 16;
+                }
+                8 
+            }
+
+            // SRL - logical shift right
+            0x38..=0x3F => {
+                let value: u8 = self.read_r8(reg, bus);
+                let first_bit: u8 = value & 0b00000001;
+                self.registers.set_flag(Flag::Carry, first_bit == 0x1);
+                let res: u8 = value >> 1;
+                self.write_r8(reg, bus, res);
+
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                self.registers.set_flag(Flag::Zero, res == 0);
+
+                if reg == 0x6 {
+                    return 16;
+                }
+                8  
+            }
+
+            // BIT - test a bit
+            0x40..=0x7F => {
+                let value: u8 = self.read_r8(reg, bus);
+                let bit_index: u8 = (opcode & 0b00111000) >> 3;
+                self.registers.set_flag(Flag::HalfCarry, true);
+                self.registers.set_flag(Flag::Subtraction, false);
+
+                let bit: u8 = (value >> bit_index) & 0b00000001;
+                self.registers.set_flag(Flag::Zero, bit == 0);
+
+                if reg == 0x6 {
+                    return 12;
+                }
+                8  
+            }
+
+            // RES - clear a bit
+            0x80..=0xBF => {
+                let value: u8 = self.read_r8(reg, bus);
+                let bit_index: u8 = (opcode & 0b00111000) >> 3;
+                let inverted_mask: u8 = !(0x01 << bit_index);
+
+                self.write_r8(reg, bus, value & inverted_mask);
+
+                if reg == 0x6 {
+                    return 16;
+                }
+                8  
+            }
+
+            // SET - set a bit
+            0xC0..=0xFF => {
+                let value: u8 = self.read_r8(reg, bus);
+                let bit_index: u8 = (opcode & 0b00111000) >> 3;
+                let mask: u8 = 0x01 << bit_index;
+
+                self.write_r8(reg, bus, value | mask);
+
+                if reg == 0x6 {
+                    return 16;
+                }
+                8  
+            }
+        }
+    }
+
 }
