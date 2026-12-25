@@ -1,24 +1,41 @@
 mod instructions;
 pub mod registers;
 
+use std::future::pending;
+
 use registers::Registers;
 
 use crate::{
-    bus::Bus,
-    cpu::registers::{Flag, RegisterPairs},
+    bus::{Bus, IE_ADDR, IF_ADDR}, cpu::registers::{Flag, RegisterPairs},
 };
 
 pub struct Cpu {
     registers: Registers,
     // Interrupt Master Enable
-    IME: bool
+    IME: bool,
+    state: CpuState
+}
+
+enum CpuState {
+    Running,
+    Halted,
+    Stopped,
+}
+
+enum Interrupts {
+    VBlank = 0,
+    LCDStat = 1,
+    Timer = 2,
+    Serial = 3,
+    Joypad = 4,
 }
 
 impl Cpu {
     pub fn new() -> Self {
         Self {
             registers: Registers::new(),
-            IME: false
+            IME: false,
+            state: CpuState::Running
         }
     }
 
@@ -45,6 +62,34 @@ impl Cpu {
 
     // return clock cycles
     pub fn step(&mut self, bus: &mut Bus) -> u8 {
+        // handle interrupts first
+        // check interrupt master enable
+        let pending_interrupts: u8 = bus.get_ie() & bus.get_if() & 0x1F;
+
+        if self.IME && pending_interrupts > 0 {
+            // the lowest set bit is the highest priority interrupt
+            // pending_interrupts > 0, so this is always 0..=4
+            let index: u8 = pending_interrupts.trailing_zeros() as u8;
+
+            self.push_word_to_stack(bus, self.registers.pc);
+
+            self.registers.pc = match index {
+                0 => 0x40, // VBlank
+                1 => 0x48, // LCD STAT
+                2 => 0x50, // Timer
+                3 => 0x58, // Serial
+                4 => 0x60, // Joypad
+                _ => unreachable!("pending_interrupts only has bits 0-4"),
+            };
+
+            // clear only the serviced interrupt's bit in IF, the rest are still pending
+            let cleared_if: u8 = bus.get_if() & !(0x01 << index);
+            bus.write(IF_ADDR as u16, cleared_if);
+
+            self.IME = false;
+            return 20;
+        }
+
         let opcode = self.fetch_byte(bus);
 
         match opcode {
@@ -1132,6 +1177,14 @@ impl Cpu {
                 8  
             }
         }
+    }
+
+    fn get_bit(&self, value: u8, position: u8) -> bool {
+        if position > 7 {
+            panic!("Bit position cannot be higher than 7");
+        }
+        let mask = 0x01 << position;
+        (value & mask) > 0
     }
 
 }

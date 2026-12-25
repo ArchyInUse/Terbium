@@ -45,4 +45,12 @@ impl Bus {
 
         self.memory[IF_ADDR] = data;
     }
+
+    pub fn get_if(&self) -> u8 {
+        self.memory[IF_ADDR]
+    }
+
+    pub fn get_ie(&self) -> u8 {
+        self.memory[IE_ADDR]
+    }
 }
