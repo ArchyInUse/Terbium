@@ -662,6 +662,40 @@ impl Cpu {
                 4
             }
 
+            // CPL - Complement Accumulator
+            0x2F => {
+                // a NOT operation on the A register
+                // sets N and HC
+                self.registers.set_flag(Flag::HalfCarry, true);
+                self.registers.set_flag(Flag::Subtraction, true);
+
+                self.registers.a = !self.registers.a;
+
+                4
+            }
+
+            // SCF
+            0x37 => {
+                // set carry flag
+                self.registers.set_flag(Flag::Carry, true);
+
+                // this instruction also unsets HC & N
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+
+                4
+            }
+
+            // CCF
+            0x3F => {
+                // toggle C and unsets HC & N
+                self.registers.set_flag(Flag::Carry, !self.registers.get_flag(Flag::Carry));
+
+                self.registers.set_flag(Flag::HalfCarry, false);
+                self.registers.set_flag(Flag::Subtraction, false);
+                4
+            }
+
             _ => panic!("Opcode {:#04X} not implemented", opcode),
         }
     }
