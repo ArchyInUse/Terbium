@@ -91,7 +91,7 @@ tests/
 
 ## Roadmap
 
-- [ ] Complete the CPU instruction set, including CB-prefixed instructions.
+- [x] Complete the CPU instruction set, including CB-prefixed instructions.
 - [ ] Implement interrupts, timers, and hardware-aware memory mapping.
 - [ ] Add cartridge loading and memory bank controllers.
 - [ ] Implement graphics (PPU), joypad input, and audio (APU).
