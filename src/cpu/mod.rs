@@ -58,9 +58,9 @@ impl Cpu {
         // revert to 0 when reaching memory limit
         if !self.halt_bug {
             self.registers.pc = self.registers.pc.wrapping_add(1);
-            self.halt_bug = false;
         }
-
+        
+        self.halt_bug = false;
         data
     }
 
@@ -177,9 +177,11 @@ impl Cpu {
             0x40..=0x7F => {
                 // HALT
                 if opcode == 0x76 {
-                    self.state = CpuState::Halted;
                     if !self.IME && bus.get_ie() & bus.get_if() & 0x1F != 0 {
                         self.halt_bug = true;
+                    }
+                    else {
+                        self.state = CpuState::Halted;
                     }
                     return 4
                 }
