@@ -6,7 +6,8 @@ use std::future::pending;
 use registers::Registers;
 
 use crate::{
-    bus::{Bus, IE_ADDR, IF_ADDR}, cpu::registers::{Flag, RegisterPairs},
+    bus::{Bus, IE_ADDR, IF_ADDR},
+    cpu::registers::{Flag, RegisterPairs},
 };
 
 pub struct Cpu {
@@ -26,7 +27,7 @@ pub struct Cpu {
     //   3E is read as the opcode, but PC stays on it,
     //   so 3E is read again as the operand -> A = $3E (not nn),
     //   and nn is then executed as the next opcode.
-    halt_bug: bool
+    halt_bug: bool,
 }
 
 #[derive(PartialEq, Copy, Clone, Eq, Debug)]
@@ -43,7 +44,7 @@ impl Cpu {
             IME: false,
             state: CpuState::Running,
             delayed_enable_interrupts: false,
-            halt_bug: false
+            halt_bug: false,
         }
     }
 
@@ -59,7 +60,7 @@ impl Cpu {
         if !self.halt_bug {
             self.registers.pc = self.registers.pc.wrapping_add(1);
         }
-        
+
         self.halt_bug = false;
         data
     }
@@ -77,7 +78,7 @@ impl Cpu {
         // the program, hence why there are no tests with STOP
         // (there is no way to get out of this loop currently)
         if self.state == CpuState::Stopped {
-            return 4
+            return 4;
         }
 
         // handle interrupts first
@@ -89,7 +90,14 @@ impl Cpu {
             // pending_interrupts > 0, so this is always 0..=4
             let index: u8 = pending_interrupts.trailing_zeros() as u8;
 
-            self.push_word_to_stack(bus, self.registers.pc);
+            let return_addr: u16 = if self.halt_bug {
+                self.halt_bug = false;
+                self.registers.pc.wrapping_sub(1)
+            } else {
+                self.registers.pc
+            };
+
+            self.push_word_to_stack(bus, return_addr);
 
             self.registers.pc = match index {
                 0 => 0x40, // VBlank
@@ -105,8 +113,8 @@ impl Cpu {
             bus.write(IF_ADDR as u16, cleared_if);
 
             self.IME = false;
-            if self.state == CpuState::Halted
-            {
+            self.delayed_enable_interrupts = false;
+            if self.state == CpuState::Halted {
                 self.state = CpuState::Running;
                 return 24;
             }
@@ -117,17 +125,12 @@ impl Cpu {
             if pending_interrupts > 0 {
                 self.state = CpuState::Running;
             }
-            return 4
+            return 4;
         }
 
-        if self.delayed_enable_interrupts {
-            self.IME = true;
-            self.delayed_enable_interrupts = false;
-        }
-        
         let enable_after: bool = self.delayed_enable_interrupts;
         let opcode: u8 = self.fetch_byte(bus);
-        
+
         let cycles: u8 = self.execute_instruction(bus, opcode);
 
         // enable IME if delayed enable interrupts is on before and after an execution
@@ -194,19 +197,10 @@ impl Cpu {
                 if opcode == 0x76 {
                     if !self.IME && bus.get_ie() & bus.get_if() & 0x1F != 0 {
                         self.halt_bug = true;
-                    }
-                    // unique case for EI followed by HALT which is another clause of the HALT bug
-                    // EI sets the delayed flag on, IME will be on by the time this runs,
-                    // and if theres an interrupt pending for service, it would've been caught
-                    // by the step branch that handles interrupts (but EI sets IME *after* the interrupt logic)
-                    else if self.IME && bus.get_ie() & bus.get_if() & 0x1F != 0 {
-                        self.registers.pc = self.registers.pc.wrapping_sub(1);
-                        self.halt_bug = false;
-                    }
-                    else {
+                    } else {
                         self.state = CpuState::Halted;
                     }
-                    return 4
+                    return 4;
                 }
 
                 // highest bits are LD instruction
@@ -287,9 +281,13 @@ impl Cpu {
 
                 let lo_e8: u8 = unsigned & 0x0F;
                 let lo_sp = (self.registers.sp as u8) & 0x0F;
-                self.registers.set_flag(Flag::HalfCarry, lo_e8 + lo_sp > 0x0F);
+                self.registers
+                    .set_flag(Flag::HalfCarry, lo_e8 + lo_sp > 0x0F);
 
-                self.registers.set_flag(Flag::Carry, (self.registers.sp & 0xFF) + unsigned as u16 > 0xFF);
+                self.registers.set_flag(
+                    Flag::Carry,
+                    (self.registers.sp & 0xFF) + unsigned as u16 > 0xFF,
+                );
 
                 12
             }
@@ -364,7 +362,7 @@ impl Cpu {
             0x30 => {
                 let jump: i8 = self.fetch_byte(bus) as i8;
                 if self.registers.get_flag(Flag::Carry) {
-                    return 8; 
+                    return 8;
                 }
 
                 self.registers.pc = self.registers.pc.wrapping_add_signed(jump as i16);
@@ -442,7 +440,7 @@ impl Cpu {
                     return 12;
                 }
 
-                self.push_word_to_stack(bus, self.registers.pc); 
+                self.push_word_to_stack(bus, self.registers.pc);
                 self.registers.pc = addr;
 
                 24
@@ -455,7 +453,7 @@ impl Cpu {
                     return 12;
                 }
 
-                self.push_word_to_stack(bus, self.registers.pc); 
+                self.push_word_to_stack(bus, self.registers.pc);
                 self.registers.pc = addr;
 
                 24
@@ -468,7 +466,7 @@ impl Cpu {
                     return 12;
                 }
 
-                self.push_word_to_stack(bus, self.registers.pc); 
+                self.push_word_to_stack(bus, self.registers.pc);
                 self.registers.pc = addr;
 
                 24
@@ -478,7 +476,7 @@ impl Cpu {
             0xDC => {
                 let addr: u16 = self.fetch_word(bus); // must move first
                 if self.registers.get_flag(Flag::Carry) {
-                    self.push_word_to_stack(bus, self.registers.pc); 
+                    self.push_word_to_stack(bus, self.registers.pc);
                     self.registers.pc = addr;
                     return 24;
                 }
@@ -549,7 +547,7 @@ impl Cpu {
             // second range: ADC A, r8 (0x88..=0x8F)
             // &
             // ADD A, n8, & ADC A, n8 (0xC6, 0xCE)
-            0x80..=0x8F | 0xC6 | 0xCE=> {
+            0x80..=0x8F | 0xC6 | 0xCE => {
                 // ADC => A + r8 + carry_in (carry left over from previous operation)
                 let reg: u8 = opcode & 0b00000111;
                 let is_adc: bool = (opcode & 0b00001000) != 0;
@@ -561,8 +559,12 @@ impl Cpu {
 
                 // n8 operations require reading a byte so the value is different, it's an important distinction here
                 let n8: bool = matches!(opcode, 0xC6 | 0xCE);
-                
-                let value: u16 = if n8 { self.fetch_byte(bus) as u16 } else { self.read_r8(reg, bus) as u16 };
+
+                let value: u16 = if n8 {
+                    self.fetch_byte(bus) as u16
+                } else {
+                    self.read_r8(reg, bus) as u16
+                };
                 let sum: u16 = self.registers.a as u16 + value + carry_in;
 
                 self.registers.set_flag(Flag::Carry, sum > 0xFF);
@@ -605,9 +607,13 @@ impl Cpu {
 
                 let n8: bool = matches!(opcode, 0xD6 | 0xDE | 0xFE);
 
-                let value: u8 = if n8 { self.fetch_byte(bus) } else { self.read_r8(reg, bus) };
+                let value: u8 = if n8 {
+                    self.fetch_byte(bus)
+                } else {
+                    self.read_r8(reg, bus)
+                };
 
-                let diff: u8 = self.sub_with_flags(value, carry_in); 
+                let diff: u8 = self.sub_with_flags(value, carry_in);
 
                 if !is_cp {
                     self.registers.a = diff;
@@ -624,8 +630,8 @@ impl Cpu {
             // INC r8
             // &
             // DEC r8
-            0x04 | 0x14 | 0x24 | 0x34 | 0x0C | 0x1C | 0x2C | 0x3C |
-            0x05 | 0x15 | 0x25 | 0x35 | 0x0D | 0x1D | 0x2D | 0x3D => {
+            0x04 | 0x14 | 0x24 | 0x34 | 0x0C | 0x1C | 0x2C | 0x3C | 0x05 | 0x15 | 0x25 | 0x35
+            | 0x0D | 0x1D | 0x2D | 0x3D => {
                 // NOTE: these instructions do NOT touch the carry flag.
                 let reg: u8 = (opcode & 0b00111000) >> 3;
                 let value: u8 = self.read_r8(reg, bus);
@@ -633,7 +639,8 @@ impl Cpu {
                 // INC
                 if opcode & 0b00000001 == 0 {
                     // only 0x0F would produce a half carry for increase
-                    self.registers.set_flag(Flag::HalfCarry, (value & 0x0F) == 0x0F);
+                    self.registers
+                        .set_flag(Flag::HalfCarry, (value & 0x0F) == 0x0F);
                     self.registers.set_flag(Flag::Zero, value == 0xFF);
                     self.registers.set_flag(Flag::Subtraction, false);
                     self.write_r8(reg, bus, value.wrapping_add(1));
@@ -641,7 +648,8 @@ impl Cpu {
                 // DEC
                 else {
                     // only a 0x0 would produce a half carry for decrease
-                    self.registers.set_flag(Flag::HalfCarry, (value & 0x0F) == 0);
+                    self.registers
+                        .set_flag(Flag::HalfCarry, (value & 0x0F) == 0);
                     self.registers.set_flag(Flag::Zero, value == 0x01);
                     self.registers.set_flag(Flag::Subtraction, true);
                     self.write_r8(reg, bus, value.wrapping_sub(1));
@@ -654,8 +662,7 @@ impl Cpu {
             }
 
             // INC r16 & DEC r16
-            0x03 | 0x13 | 0x23 | 0x33 | 
-            0x0B | 0x1B | 0x2B | 0x3B => {
+            0x03 | 0x13 | 0x23 | 0x33 | 0x0B | 0x1B | 0x2B | 0x3B => {
                 // note: these instructions do not modify any flags.
                 let reg: u8 = (opcode & 0b00110000) >> 4;
                 let inc: bool = ((opcode & 0b00001000) >> 3) == 0x0;
@@ -676,8 +683,9 @@ impl Cpu {
                 let value: u16 = self.read_r16(reg);
                 let lo_hl: u16 = hl & 0x0FFF;
                 let lo_val: u16 = value & 0x0FFF;
-                
-                self.registers.set_flag(Flag::HalfCarry, lo_hl + lo_val > 0x0FFF);
+
+                self.registers
+                    .set_flag(Flag::HalfCarry, lo_hl + lo_val > 0x0FFF);
                 let (res, overflow) = hl.overflowing_add(value);
                 self.registers.set_flag(Flag::Carry, overflow);
 
@@ -688,7 +696,7 @@ impl Cpu {
                 8
             }
 
-            // ADD SP, e8 
+            // ADD SP, e8
             0xE8 => {
                 // note: Z & N always cleared
                 // Half carry and carry are calculated by the lowest byte in SP
@@ -702,9 +710,13 @@ impl Cpu {
 
                 let lo_sp: u8 = (self.registers.sp & 0x0F) as u8;
                 let lo_val: u8 = value & 0x0F;
-                self.registers.set_flag(Flag::HalfCarry, lo_sp + lo_val > 0x0F);
-                let res: u16= self.registers.sp.wrapping_add_signed(signed as i16);
-                self.registers.set_flag(Flag::Carry, (self.registers.sp & 0xFF) + value as u16 > 0xFF);
+                self.registers
+                    .set_flag(Flag::HalfCarry, lo_sp + lo_val > 0x0F);
+                let res: u16 = self.registers.sp.wrapping_add_signed(signed as i16);
+                self.registers.set_flag(
+                    Flag::Carry,
+                    (self.registers.sp & 0xFF) + value as u16 > 0xFF,
+                );
 
                 self.registers.sp = res;
 
@@ -717,7 +729,11 @@ impl Cpu {
             0xA0..=0xA7 | 0xE6 => {
                 let reg: u8 = opcode & 0b00000111;
                 let n8: bool = matches!(opcode, 0xE6);
-                let value: u8 = if n8 { self.fetch_byte(bus) } else { self.read_r8(reg, bus) };
+                let value: u8 = if n8 {
+                    self.fetch_byte(bus)
+                } else {
+                    self.read_r8(reg, bus)
+                };
                 self.registers.a &= value;
                 self.registers.set_flag(Flag::Zero, self.registers.a == 0);
                 self.registers.set_flag(Flag::Subtraction, false);
@@ -738,7 +754,11 @@ impl Cpu {
             0xA8..=0xAF | 0xEE => {
                 let reg: u8 = opcode & 0b00000111;
                 let n8: bool = matches!(opcode, 0xEE);
-                let value: u8 = if n8 { self.fetch_byte(bus) } else { self.read_r8(reg, bus) };
+                let value: u8 = if n8 {
+                    self.fetch_byte(bus)
+                } else {
+                    self.read_r8(reg, bus)
+                };
 
                 self.registers.set_flag(Flag::Carry, false);
                 self.registers.set_flag(Flag::HalfCarry, false);
@@ -761,8 +781,12 @@ impl Cpu {
             0xB0..=0xB7 | 0xF6 => {
                 let reg: u8 = opcode & 0b00000111;
                 let n8: bool = matches!(opcode, 0xF6);
-                let value: u8 = if n8 { self.fetch_byte(bus) } else { self.read_r8(reg, bus) };
-                
+                let value: u8 = if n8 {
+                    self.fetch_byte(bus)
+                } else {
+                    self.read_r8(reg, bus)
+                };
+
                 self.registers.set_flag(Flag::Carry, false);
                 self.registers.set_flag(Flag::HalfCarry, false);
                 self.registers.set_flag(Flag::Subtraction, false);
@@ -798,10 +822,10 @@ impl Cpu {
 
                 self.registers.set_flag(Flag::HalfCarry, false);
                 self.registers.set_flag(Flag::Subtraction, false);
-                self.registers.set_flag(Flag::Zero, false); 
+                self.registers.set_flag(Flag::Zero, false);
                 4
             }
-            
+
             // RLA
             0x17 => {
                 let prev_carry: u8 = self.registers.get_flag(Flag::Carry) as u8;
@@ -811,7 +835,7 @@ impl Cpu {
 
                 self.registers.set_flag(Flag::HalfCarry, false);
                 self.registers.set_flag(Flag::Subtraction, false);
-                self.registers.set_flag(Flag::Zero, false); 
+                self.registers.set_flag(Flag::Zero, false);
                 4
             }
 
@@ -825,7 +849,7 @@ impl Cpu {
 
                 self.registers.set_flag(Flag::HalfCarry, false);
                 self.registers.set_flag(Flag::Subtraction, false);
-                self.registers.set_flag(Flag::Zero, false); 
+                self.registers.set_flag(Flag::Zero, false);
                 4
             }
 
@@ -839,8 +863,7 @@ impl Cpu {
                 let hc: bool = self.registers.get_flag(Flag::HalfCarry);
                 let c: bool = self.registers.get_flag(Flag::Carry);
 
-                if s
-                {
+                if s {
                     let mut adjust: u8 = 0;
                     if hc {
                         adjust += 0x6; // cannot overflow
@@ -849,7 +872,6 @@ impl Cpu {
                         adjust += 0x60;
                     }
                     self.registers.a = self.registers.a.wrapping_sub(adjust);
-
                 } else {
                     let mut adjust: u8 = 0;
                     if hc || self.registers.a & 0xF > 0x9 {
@@ -895,7 +917,8 @@ impl Cpu {
             // CCF
             0x3F => {
                 // toggle C and unsets HC & N
-                self.registers.set_flag(Flag::Carry, !self.registers.get_flag(Flag::Carry));
+                self.registers
+                    .set_flag(Flag::Carry, !self.registers.get_flag(Flag::Carry));
 
                 self.registers.set_flag(Flag::HalfCarry, false);
                 self.registers.set_flag(Flag::Subtraction, false);
@@ -903,9 +926,7 @@ impl Cpu {
             }
 
             // CB Instructions
-            0xCB => {
-                self.execute_cb_instruction(bus)
-            }
+            0xCB => self.execute_cb_instruction(bus),
 
             // DI - Disable Interrupts
             0xF3 => {
@@ -1068,11 +1089,13 @@ impl Cpu {
     // without modifying A (for the CP instruction) and returns the result
     fn sub_with_flags(&mut self, value: u8, carry_in: u8) -> u8 {
         let a: u8 = self.registers.a;
-        self.registers.set_flag(Flag::Carry, value as u16 + carry_in as u16 > a as u16);
+        self.registers
+            .set_flag(Flag::Carry, value as u16 + carry_in as u16 > a as u16);
 
         let lo_a: u8 = a & 0x0F;
         let lo_value: u8 = value & 0x0F;
-        self.registers.set_flag(Flag::HalfCarry, lo_value + carry_in > lo_a);
+        self.registers
+            .set_flag(Flag::HalfCarry, lo_value + carry_in > lo_a);
 
         self.registers.set_flag(Flag::Subtraction, true);
 
@@ -1175,7 +1198,7 @@ impl Cpu {
                 if reg == 0x6 {
                     return 16;
                 }
-                8 
+                8
             }
             // SRA - arithmetic shift right
             0x28..=0x2F => {
@@ -1194,7 +1217,7 @@ impl Cpu {
                 if reg == 0x6 {
                     return 16;
                 }
-                8 
+                8
             }
             // SWAP - swap upper and lower nibbles
             0x30..=0x37 => {
@@ -1212,7 +1235,7 @@ impl Cpu {
                 if reg == 0x6 {
                     return 16;
                 }
-                8 
+                8
             }
 
             // SRL - logical shift right
@@ -1230,7 +1253,7 @@ impl Cpu {
                 if reg == 0x6 {
                     return 16;
                 }
-                8  
+                8
             }
 
             // BIT - test a bit
@@ -1246,7 +1269,7 @@ impl Cpu {
                 if reg == 0x6 {
                     return 12;
                 }
-                8  
+                8
             }
 
             // RES - clear a bit
@@ -1260,7 +1283,7 @@ impl Cpu {
                 if reg == 0x6 {
                     return 16;
                 }
-                8  
+                8
             }
 
             // SET - set a bit
@@ -1274,7 +1297,7 @@ impl Cpu {
                 if reg == 0x6 {
                     return 16;
                 }
-                8  
+                8
             }
         }
     }
@@ -1286,5 +1309,4 @@ impl Cpu {
         let mask = 0x01 << position;
         (value & mask) > 0
     }
-
 }
