@@ -1,4 +1,5 @@
 use super::GameBoy;
+use crate::bus::Bus;
 use crate::cpu::registers::{Flag, RegisterPairs};
 
 // THIS FILE WAS WRITTEN BY AI
@@ -11,7 +12,7 @@ const W_PC: usize = 6;
 const W_MEM: usize = 11;
 const W_CYCLES: usize = 14;
 
-impl GameBoy {
+impl<B: Bus> GameBoy<B> {
     /// Prints every register, register pair, flag, PC/SP, the next
     /// instruction and the total T-cycles so far.
     pub fn print_state(&self) {

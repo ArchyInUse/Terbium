@@ -3,18 +3,27 @@ mod debug;
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 use crate::cpu::registers::Registers;
+use crate::dmgbus::DmgBus;
 
-pub struct GameBoy {
+
+pub struct GameBoy<B: Bus = DmgBus> {
     cpu: Cpu,
-    bus: Bus,
+    bus: B,
     cycles: u64, // total T-cycles executed
 }
 
-impl GameBoy {
+impl GameBoy<DmgBus> {
     pub fn new() -> Self {
+        Self::with_bus(DmgBus::new())
+    }
+}
+
+impl<B: Bus> GameBoy<B> {
+    // maintain genericability with either flat bus, DMG bus (or in the future also GB color bus)
+    pub fn with_bus(bus: B) -> Self {
         Self {
             cpu: Cpu::new(),
-            bus: Bus::new(),
+            bus,
             cycles: 0,
         }
     }
@@ -41,7 +50,7 @@ impl GameBoy {
     }
 
     pub fn step(&mut self) -> u8 {
-        let cycles = self.cpu.step(&mut self.bus);
+        let cycles: u8 = self.cpu.step(&mut self.bus);
         self.cycles += u64::from(cycles);
         cycles
     }

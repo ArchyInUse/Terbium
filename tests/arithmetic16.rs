@@ -16,7 +16,7 @@ mod common;
 use common::{assert_flags, run_rom};
 use terbium::cpu::registers::RegisterPairs;
 
-fn hl(gb: &terbium::gameboy::GameBoy) -> u16 {
+fn hl(gb: &common::TestGameBoy) -> u16 {
     gb.registers().get_register_pair(RegisterPairs::HL)
 }
 

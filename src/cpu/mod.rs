@@ -1,12 +1,10 @@
 mod instructions;
 pub mod registers;
 
-use std::future::pending;
-
 use registers::Registers;
 
 use crate::{
-    bus::{Bus, IE_ADDR, IF_ADDR},
+    bus::{Bus, IF_ADDR},
     cpu::registers::{Flag, RegisterPairs},
 };
 
@@ -53,7 +51,7 @@ impl Cpu {
         &self.registers
     }
 
-    pub fn fetch_byte(&mut self, bus: &Bus) -> u8 {
+    pub fn fetch_byte(&mut self, bus: &impl Bus) -> u8 {
         let data = bus.read(self.registers.pc);
 
         // revert to 0 when reaching memory limit
@@ -65,7 +63,7 @@ impl Cpu {
         data
     }
 
-    pub fn fetch_word(&mut self, bus: &Bus) -> u16 {
+    pub fn fetch_word(&mut self, bus: &impl Bus) -> u16 {
         let lo: u8 = self.fetch_byte(bus);
         let hi: u8 = self.fetch_byte(bus);
 
@@ -73,7 +71,7 @@ impl Cpu {
     }
 
     // return clock cycles
-    pub fn step(&mut self, bus: &mut Bus) -> u8 {
+    pub fn step(&mut self, bus: &mut impl Bus) -> u8 {
         // until hardware emulation - STOP is going to be bricking
         // the program, hence why there are no tests with STOP
         // (there is no way to get out of this loop currently)
@@ -144,7 +142,7 @@ impl Cpu {
         cycles
     }
 
-    fn execute_instruction(&mut self, bus: &mut Bus, opcode: u8) -> u8 {
+    fn execute_instruction(&mut self, bus: &mut impl Bus, opcode: u8) -> u8 {
         match opcode {
             // NOP
             0x00 => 4,
@@ -967,14 +965,14 @@ impl Cpu {
         }
     }
 
-    fn push_word_to_stack(&mut self, bus: &mut Bus, value: u16) {
+    fn push_word_to_stack(&mut self, bus: &mut impl Bus, value: u16) {
         self.registers.sp = self.registers.sp.wrapping_sub(1);
         bus.write(self.registers.sp, (value >> 8) as u8);
         self.registers.sp = self.registers.sp.wrapping_sub(1);
         bus.write(self.registers.sp, value as u8);
     }
 
-    fn pop_word(&mut self, bus: &mut Bus) -> u16 {
+    fn pop_word(&mut self, bus: &mut impl Bus) -> u16 {
         let lo: u8 = bus.read(self.registers.sp);
         self.registers.sp = self.registers.sp.wrapping_add(1);
         let hi: u8 = bus.read(self.registers.sp);
@@ -983,7 +981,7 @@ impl Cpu {
     }
 
     // this function reads the lowest 3 bits, reads that registery and returns it's value
-    fn read_r8(&self, reg: u8, bus: &Bus) -> u8 {
+    fn read_r8(&self, reg: u8, bus: &impl Bus) -> u8 {
         match reg {
             0x0 => self.registers.b,
             0x1 => self.registers.c,
@@ -998,7 +996,7 @@ impl Cpu {
         }
     }
 
-    fn write_r8(&mut self, reg: u8, bus: &mut Bus, value: u8) {
+    fn write_r8(&mut self, reg: u8, bus: &mut impl Bus, value: u8) {
         match reg {
             0x0 => self.registers.b = value,
             0x1 => self.registers.c = value,
@@ -1105,7 +1103,7 @@ impl Cpu {
         diff
     }
 
-    fn execute_cb_instruction(&mut self, bus: &mut Bus) -> u8 {
+    fn execute_cb_instruction(&mut self, bus: &mut impl Bus) -> u8 {
         let opcode: u8 = self.fetch_byte(bus);
         let reg: u8 = opcode & 0b00000111;
         match opcode {

@@ -8,7 +8,12 @@
 use std::path::PathBuf;
 
 use terbium::cpu::registers::Flag;
+use terbium::flatbus::FlatBus;
 use terbium::gameboy::GameBoy;
+
+/// The tests run on FlatBus: one flat 64KB array where every address can be
+/// read and written, so test programs can use any address as scratch memory.
+pub type TestGameBoy = GameBoy<FlatBus>;
 
 /// Safety net so a program that jumps backwards can't hang the test run.
 const MAX_STEPS: usize = 10_000;
@@ -21,7 +26,7 @@ const MAX_STEPS: usize = 10_000;
 /// returns. A failed assert panics inside `check`, so the pass line only
 /// appears when every assert held. Cargo only shows this output when a test
 /// fails, or always with `cargo test -- --nocapture`.
-pub fn run_rom(name: &str, check: impl FnOnce(&GameBoy)) {
+pub fn run_rom(name: &str, check: impl FnOnce(&TestGameBoy)) {
     println!("==== {name} ====");
 
     let program = load_rom(name);
@@ -34,8 +39,8 @@ pub fn run_rom(name: &str, check: impl FnOnce(&GameBoy)) {
 /// Loads `program` at $0000 and runs it until PC moves past its last byte.
 ///
 /// Prints the trace table and the final state as it goes.
-pub fn run_program(program: &[u8]) -> GameBoy {
-    let mut gb = GameBoy::new();
+pub fn run_program(program: &[u8]) -> TestGameBoy {
+    let mut gb = GameBoy::with_bus(FlatBus::new());
     gb.load_program(program, 0x0000);
 
     gb.print_trace_header();
@@ -55,7 +60,7 @@ pub fn run_program(program: &[u8]) -> GameBoy {
 }
 
 /// Checks all four flags at once, so a failure shows every flag, not just the first wrong one.
-pub fn assert_flags(gb: &GameBoy, z: bool, n: bool, h: bool, c: bool) {
+pub fn assert_flags(gb: &TestGameBoy, z: bool, n: bool, h: bool, c: bool) {
     let r = gb.registers();
     let actual = (
         r.get_flag(Flag::Zero),
@@ -88,7 +93,7 @@ fn load_rom(name: &str) -> Vec<u8> {
 ///
 /// Prints the same banner, trace and pass line as `run_rom`.
 pub struct RomRun {
-    gb: GameBoy,
+    gb: TestGameBoy,
     len: usize,
     name: String,
     steps: usize,
@@ -98,13 +103,13 @@ impl RomRun {
     pub fn start(name: &str) -> Self {
         println!("==== {name} ====");
         let program = load_rom(name);
-        let mut gb = GameBoy::new();
+        let mut gb = GameBoy::with_bus(FlatBus::new());
         gb.load_program(&program, 0x0000);
         gb.print_trace_header();
         Self { gb, len: program.len(), name: name.to_string(), steps: 0 }
     }
 
-    pub fn gb(&self) -> &GameBoy {
+    pub fn gb(&self) -> &TestGameBoy {
         &self.gb
     }
 
@@ -156,7 +161,7 @@ impl RomRun {
     }
 
     /// Prints the final state, hands the GameBoy to `check`, then the pass line.
-    pub fn finish(self, check: impl FnOnce(&GameBoy)) {
+    pub fn finish(self, check: impl FnOnce(&TestGameBoy)) {
         println!();
         self.gb.print_state();
         check(&self.gb);
