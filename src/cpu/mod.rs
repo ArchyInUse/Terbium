@@ -57,6 +57,13 @@ impl Cpu {
 
     // return clock cycles
     pub fn step(&mut self, bus: &mut Bus) -> u8 {
+        // until hardware emulation - STOP is going to be bricking
+        // the program, hence why there are no tests with STOP
+        // (there is no way to get out of this loop currently)
+        if self.state == CpuState::Stopped {
+            return 4
+        }
+
         // handle interrupts first
         // check interrupt master enable
         let pending_interrupts: u8 = bus.get_ie() & bus.get_if() & 0x1F;
@@ -877,6 +884,17 @@ impl Cpu {
                 self.registers.pc = self.pop_word(bus);
                 self.IME = true;
                 16
+            }
+
+            // STOP
+            0x10 => {
+                // STOP is usually encoded as 2 bytes
+                // 0x10, 0x00
+                // currently skipping this implementation until I get to
+                // hardware emulation
+                _ = self.fetch_byte(bus);
+                self.state = CpuState::Stopped;
+                4
             }
 
             _ => panic!("Opcode {:#04X} not implemented", opcode),

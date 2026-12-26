@@ -24,8 +24,7 @@ impl Bus {
     pub fn write(&mut self, address: u16, value: u8) {
         if address == IF_ADDR as u16 {
             self.write_if(value);
-        }
-        else {
+        } else {
             self.memory[usize::from(address)] = value;
         }
     }
