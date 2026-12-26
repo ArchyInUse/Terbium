@@ -13,21 +13,15 @@ pub struct Cpu {
     registers: Registers,
     // Interrupt Master Enable
     IME: bool,
-    state: CpuState
+    state: CpuState,
+    delayed_enable_interrupts: bool
 }
 
+#[derive(PartialEq, Copy, Clone, Eq, Debug)]
 enum CpuState {
     Running,
     Halted,
     Stopped,
-}
-
-enum Interrupts {
-    VBlank = 0,
-    LCDStat = 1,
-    Timer = 2,
-    Serial = 3,
-    Joypad = 4,
 }
 
 impl Cpu {
@@ -35,7 +29,8 @@ impl Cpu {
         Self {
             registers: Registers::new(),
             IME: false,
-            state: CpuState::Running
+            state: CpuState::Running,
+            delayed_enable_interrupts: false
         }
     }
 
@@ -87,9 +82,26 @@ impl Cpu {
             bus.write(IF_ADDR as u16, cleared_if);
 
             self.IME = false;
+            if self.state == CpuState::Halted
+            {
+                self.state = CpuState::Running;
+                return 24;
+            }
             return 20;
         }
 
+        if self.state == CpuState::Halted {
+            if pending_interrupts > 0 {
+                self.state = CpuState::Running;
+            }
+            return 4
+        }
+
+        if self.delayed_enable_interrupts {
+            self.IME = true;
+            self.delayed_enable_interrupts = false;
+        }
+        
         let opcode = self.fetch_byte(bus);
 
         match opcode {
@@ -140,9 +152,10 @@ impl Cpu {
 
             // LD r8, r8
             0x40..=0x7F => {
-                // 0x76 is HALT, that's handled separetely
+                // HALT
                 if opcode == 0x76 {
-                    panic!("HALT is not implemented yet");
+                    self.state = CpuState::Halted;
+                    return 4
                 }
 
                 // highest bits are LD instruction
@@ -838,8 +851,32 @@ impl Cpu {
                 4
             }
 
+            // CB Instructions
             0xCB => {
                 self.execute_cb_instruction(bus)
+            }
+
+            // DI - Disable Interrupts
+            0xF3 => {
+                self.IME = false;
+                4
+            }
+
+            // EI - Enabled Interrupts
+            0xFB => {
+                // an interrupt cannot be followed by EI, it must
+                // be delayed by one instruction, so when the next IME
+                // check is being performed, IME must remain false
+                // and only after it will be set to true
+                self.delayed_enable_interrupts = true;
+                4
+            }
+
+            // RETI - return from interrupt
+            0xD9 => {
+                self.registers.pc = self.pop_word(bus);
+                self.IME = true;
+                16
             }
 
             _ => panic!("Opcode {:#04X} not implemented", opcode),
