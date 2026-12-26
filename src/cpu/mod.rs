@@ -14,7 +14,19 @@ pub struct Cpu {
     // Interrupt Master Enable
     IME: bool,
     state: CpuState,
-    delayed_enable_interrupts: bool
+    delayed_enable_interrupts: bool,
+
+    // HALT bug:
+    // if HALT runs while IME is off and an interrupt is already pending
+    // (IE & IF & 0x1F != 0), the CPU doesn't halt, instead, the next
+    // byte fetch doesn't advance PC, so the byte after HALT is read twice.
+    // This bug must be manually implemented for real emulation.
+    //
+    // for example: HALT followed by LD A, n8 (3E n8):
+    //   3E is read as the opcode, but PC stays on it,
+    //   so 3E is read again as the operand -> A = $3E (not nn),
+    //   and nn is then executed as the next opcode.
+    halt_bug: bool
 }
 
 #[derive(PartialEq, Copy, Clone, Eq, Debug)]
@@ -30,7 +42,8 @@ impl Cpu {
             registers: Registers::new(),
             IME: false,
             state: CpuState::Running,
-            delayed_enable_interrupts: false
+            delayed_enable_interrupts: false,
+            halt_bug: false
         }
     }
 
@@ -43,7 +56,10 @@ impl Cpu {
         let data = bus.read(self.registers.pc);
 
         // revert to 0 when reaching memory limit
-        self.registers.pc = self.registers.pc.wrapping_add(1);
+        if !self.halt_bug {
+            self.registers.pc = self.registers.pc.wrapping_add(1);
+            self.halt_bug = false;
+        }
 
         data
     }
@@ -162,6 +178,9 @@ impl Cpu {
                 // HALT
                 if opcode == 0x76 {
                     self.state = CpuState::Halted;
+                    if !self.IME && bus.get_ie() & bus.get_if() & 0x1F != 0 {
+                        self.halt_bug = true;
+                    }
                     return 4
                 }
 
