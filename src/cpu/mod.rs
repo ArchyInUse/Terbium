@@ -125,8 +125,23 @@ impl Cpu {
             self.delayed_enable_interrupts = false;
         }
         
-        let opcode = self.fetch_byte(bus);
+        let enable_after: bool = self.delayed_enable_interrupts;
+        let opcode: u8 = self.fetch_byte(bus);
+        
+        let cycles: u8 = self.execute_instruction(bus, opcode);
 
+        // enable IME if delayed enable interrupts is on before and after an execution
+        // EI enables interrupts only after the instruction after it
+        // has executed.
+        if enable_after && self.delayed_enable_interrupts {
+            self.IME = true;
+            self.delayed_enable_interrupts = false;
+        }
+
+        cycles
+    }
+
+    fn execute_instruction(&mut self, bus: &mut Bus, opcode: u8) -> u8 {
         match opcode {
             // NOP
             0x00 => 4,
@@ -179,6 +194,14 @@ impl Cpu {
                 if opcode == 0x76 {
                     if !self.IME && bus.get_ie() & bus.get_if() & 0x1F != 0 {
                         self.halt_bug = true;
+                    }
+                    // unique case for EI followed by HALT which is another clause of the HALT bug
+                    // EI sets the delayed flag on, IME will be on by the time this runs,
+                    // and if theres an interrupt pending for service, it would've been caught
+                    // by the step branch that handles interrupts (but EI sets IME *after* the interrupt logic)
+                    else if self.IME && bus.get_ie() & bus.get_if() & 0x1F != 0 {
+                        self.registers.pc = self.registers.pc.wrapping_sub(1);
+                        self.halt_bug = false;
                     }
                     else {
                         self.state = CpuState::Halted;
@@ -887,6 +910,7 @@ impl Cpu {
             // DI - Disable Interrupts
             0xF3 => {
                 self.IME = false;
+                self.delayed_enable_interrupts = false;
                 4
             }
 
