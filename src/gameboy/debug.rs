@@ -56,6 +56,13 @@ impl GameBoy {
         println!("===============================================");
     }
 
+    /// Writes a byte through the bus, the same way the CPU would (so writes to
+    /// IF still keep its top 3 bits set). For tests that need to change
+    /// hardware state between steps, like raising an interrupt during HALT.
+    pub fn poke(&mut self, address: u16, value: u8) {
+        self.bus.write(address, value);
+    }
+
     /// Hex dump of `len` bytes starting at `start`, 16 bytes per line.
     pub fn print_memory(&self, start: u16, len: usize) {
         for row in (0..len).step_by(16) {
@@ -215,6 +222,12 @@ impl GameBoy {
 
             0xF8 => format!("LD HL, SP{e8:+}"),
             0xF9 => "LD SP, HL".to_string(),
+
+            // interrupt control
+            0xF3 => "DI".to_string(),
+            0xFB => "EI".to_string(),
+            0xD9 => "RETI".to_string(),
+            0x10 => "STOP".to_string(),
 
             // ALU A, n8: 11ooo110
             0xC6 | 0xCE | 0xD6 | 0xDE | 0xE6 | 0xEE | 0xF6 | 0xFE => {
