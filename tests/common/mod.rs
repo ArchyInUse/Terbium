@@ -41,7 +41,7 @@ pub fn run_rom(name: &str, check: impl FnOnce(&TestGameBoy)) {
 /// Prints the trace table and the final state as it goes.
 pub fn run_program(program: &[u8]) -> TestGameBoy {
     let mut gb = GameBoy::with_bus(FlatBus::new());
-    gb.load_program(program, 0x0000);
+    gb.load_program(program);
 
     gb.print_trace_header();
     let mut steps = 0;
@@ -104,7 +104,7 @@ impl RomRun {
         println!("==== {name} ====");
         let program = load_rom(name);
         let mut gb = GameBoy::with_bus(FlatBus::new());
-        gb.load_program(&program, 0x0000);
+        gb.load_program(&program);
         gb.print_trace_header();
         Self { gb, len: program.len(), name: name.to_string(), steps: 0 }
     }

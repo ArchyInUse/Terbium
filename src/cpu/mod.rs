@@ -11,6 +11,7 @@ use crate::{
 pub struct Cpu {
     registers: Registers,
     // Interrupt Master Enable
+    #[allow(non_snake_case)]
     IME: bool,
     state: CpuState,
     delayed_enable_interrupts: bool,

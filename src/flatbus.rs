@@ -1,7 +1,5 @@
 use crate::bus::{Bus, IE_ADDR, IF_ADDR};
 
-// one flat 64KB array, no memory regions
-// every address can be read and written, which is what the test ROMs expect
 pub struct FlatBus {
     pub memory: [u8; 0x10000],
 }
@@ -39,12 +37,10 @@ impl Bus for FlatBus {
         }
     }
 
-    fn load_sequence(&mut self, data: &[u8], offset: u16) {
-        // to keep with consistency of accepting a u16
-        let off = usize::from(offset);
-        if off + data.len() > self.memory.len() {
+    fn load_sequence(&mut self, data: &[u8]) {
+        if data.len() > self.memory.len() {
             panic!("data exceeds memory bank range.")
         }
-        self.memory[off..off + data.len()].copy_from_slice(data);
+        self.memory[..data.len()].copy_from_slice(data);
     }
 }

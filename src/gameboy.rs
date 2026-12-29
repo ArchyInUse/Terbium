@@ -28,8 +28,8 @@ impl<B: Bus> GameBoy<B> {
         }
     }
 
-    pub fn load_program(&mut self, program: &[u8], offset: u16) {
-        self.bus.load_sequence(program, offset);
+    pub fn load_program(&mut self, program: &[u8]) {
+        self.bus.load_sequence(program);
     }
 
     pub fn pc(&self) -> u16 {
