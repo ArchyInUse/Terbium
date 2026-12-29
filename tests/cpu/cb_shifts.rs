@@ -14,9 +14,7 @@
 //!
 //! Each test runs `tests/asm/<test name>.asm`.
 
-mod common;
-
-use common::{assert_flags, run_rom};
+use crate::common::{assert_flags, run_rom};
 use terbium::cpu::registers::RegisterPairs;
 
 /// SWAP on all 8 operands, to check the CB opcode's low 3 bits pick the right one.

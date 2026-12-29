@@ -21,9 +21,7 @@
 //!
 //! Each test runs `tests/asm/<test name>.asm`.
 
-mod common;
-
-use common::{RomRun, assert_flags, run_rom};
+use crate::common::{RomRun, assert_flags, run_rom};
 
 /// IME on, nothing pending: HALT stops, and stays stopped. Requesting VBlank
 /// wakes it straight into the handler, which returns to the LD B after HALT.

@@ -7,9 +7,7 @@
 //!
 //! Each test runs `tests/asm/<test name>.asm`.
 
-mod common;
-
-use common::{assert_flags, run_rom};
+use crate::common::{assert_flags, run_rom};
 use terbium::cpu::registers::RegisterPairs;
 
 /// Writes B into memory through HL, then reads it back into C and copies C to A.
@@ -165,10 +163,13 @@ fn ldh_c_store_and_load() {
 }
 
 /// Offsets $00 and $FF reach the two ends of the $FF00-$FFFF range.
+///
+/// $FF00 is the joypad register, where only bits 4-5 can be written, so only
+/// those are compared: $5A has bit 4 set and bit 5 clear.
 #[test]
 fn ldh_offset_edges() {
     run_rom("ldh_offset_edges", |gb| {
-        assert_eq!(gb.read(0xFF00), 0x5A);
+        assert_eq!(gb.read(0xFF00) & 0b0011_0000, 0b0001_0000);
         assert_eq!(gb.read(0xFFFF), 0xA5);
         assert_eq!(gb.cycles(), 40); // 8 + 12 + 8 + 12
     });

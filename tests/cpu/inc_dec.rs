@@ -9,9 +9,7 @@
 //!
 //! Each test runs `tests/asm/<test name>.asm`.
 
-mod common;
-
-use common::{assert_flags, run_rom};
+use crate::common::{assert_flags, run_rom};
 use terbium::cpu::registers::RegisterPairs;
 
 /// Every register starts at 0, INC each one once.

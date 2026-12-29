@@ -12,9 +12,7 @@
 //!
 //! Each test runs `tests/asm/<test name>.asm`.
 
-mod common;
-
-use common::{assert_flags, run_rom};
+use crate::common::{assert_flags, run_rom};
 
 /// $85 = 1000_0101 -> 0000_1011, bit 7 also goes into C.
 #[test]

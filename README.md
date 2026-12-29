@@ -58,6 +58,16 @@ bash tests/compile_roms.sh
 cargo test
 ```
 
+The tests come in two categories, each with its own summary: `cpu` (instructions, flags, timing and interrupts) and `bus` (the DMG memory map).
+
+The CPU tests run on the DMG bus by default. They can also run on a flat 64 KiB bus with no memory regions, which helps tell a CPU bug from a bus bug:
+
+```sh
+cargo test-dmg         # CPU tests on the DMG bus
+cargo test-flat        # CPU tests on the flat bus
+cargo test-flat stack  # one group of tests
+```
+
 To view instruction traces and test output:
 
 ```sh
@@ -68,7 +78,7 @@ Generated test ROMs are intentionally excluded from version control. The assembl
 
 ### Continuous integration
 
-The [CI workflow](.github/workflows/ci.yml) runs on pushes and pull requests using an Ubuntu runner. It installs RGBDS, compiles the test ROMs from source, and runs the Rust test suite with `cargo test --locked`.
+The [CI workflow](.github/workflows/ci.yml) runs on pushes and pull requests using an Ubuntu runner. It installs RGBDS, compiles the test ROMs from source, and runs the Rust test suite with `cargo test --locked`, then the CPU tests again on the flat bus.
 
 ## Project structure
 
@@ -83,7 +93,9 @@ src/
 
 tests/
 ├── asm/           # Assembly test fixtures
+├── bus/           # Memory bus tests
 ├── common/        # Shared test harness
+├── cpu/           # CPU tests
 └── compile_roms.sh
 
 .github/workflows/ # CI configuration

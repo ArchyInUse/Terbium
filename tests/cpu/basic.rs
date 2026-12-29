@@ -1,9 +1,7 @@
 //! General check that loading, fetching, executing, writing memory and cycle
 //! counting all work together.
 
-mod common;
-
-use common::{assert_flags, run_rom};
+use crate::common::{assert_flags, run_rom};
 
 #[test]
 fn load_add_and_store() {

@@ -8,9 +8,7 @@
 //!
 //! Each test runs `tests/asm/<test name>.asm`.
 
-mod common;
-
-use common::{assert_flags, run_rom};
+use crate::common::{assert_flags, run_rom};
 
 /// Carry set beforehand. $F0 & $3C = $30: H set, C cleared.
 #[test]

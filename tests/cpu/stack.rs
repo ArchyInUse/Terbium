@@ -10,9 +10,7 @@
 //!
 //! Each test runs `tests/asm/<test name>.asm`.
 
-mod common;
-
-use common::{assert_flags, run_rom};
+use crate::common::{assert_flags, run_rom};
 use terbium::cpu::registers::RegisterPairs;
 
 /// LD SP, $D000, LD A, 5, CALL a subroutine that does INC A and RET,

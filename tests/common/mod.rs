@@ -1,19 +1,66 @@
-//! Helpers shared by the test files. (A folder with mod.rs, so cargo doesn't
-//! treat it as a test file of its own.)
-//!
-//! Every test file compiles its own copy of this module and only uses some of
-//! it, so unused helpers aren't worth a warning here.
-#![allow(dead_code)]
+//! Helpers for tests that run assembled programs. (A folder with mod.rs, so
+//! cargo doesn't treat it as a test program of its own.)
 
 use std::path::PathBuf;
 
+use terbium::bus::Bus;
 use terbium::cpu::registers::Flag;
+use terbium::dmgbus::DmgBus;
 use terbium::flatbus::FlatBus;
 use terbium::gameboy::GameBoy;
 
-/// The tests run on FlatBus: one flat 64KB array where every address can be
-/// read and written, so test programs can use any address as scratch memory.
-pub type TestGameBoy = GameBoy<FlatBus>;
+/// Environment variable that picks the bus: `dmg` (the default) or `flat`.
+/// `cargo test-dmg` and `cargo test-flat` set it (see `.cargo/config.toml`).
+const BUS_VAR: &str = "TERBIUM_BUS";
+
+/// The bus the tests run on, chosen at runtime so switching needs no rebuild.
+pub enum TestBus {
+    Dmg(DmgBus),
+    Flat(FlatBus),
+}
+
+impl TestBus {
+    fn from_env() -> Self {
+        let name = std::env::var(BUS_VAR).unwrap_or_else(|_| "dmg".to_string());
+        match name.as_str() {
+            "dmg" => Self::Dmg(DmgBus::new()),
+            "flat" => Self::Flat(FlatBus::new()),
+            _ => panic!("{BUS_VAR} must be `dmg` or `flat`, not `{name}`"),
+        }
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Dmg(_) => "dmg",
+            Self::Flat(_) => "flat",
+        }
+    }
+}
+
+impl Bus for TestBus {
+    fn read(&self, address: u16) -> u8 {
+        match self {
+            Self::Dmg(bus) => bus.read(address),
+            Self::Flat(bus) => bus.read(address),
+        }
+    }
+
+    fn write(&mut self, address: u16, value: u8) {
+        match self {
+            Self::Dmg(bus) => bus.write(address, value),
+            Self::Flat(bus) => bus.write(address, value),
+        }
+    }
+
+    fn load_sequence(&mut self, data: &[u8]) {
+        match self {
+            Self::Dmg(bus) => bus.load_sequence(data),
+            Self::Flat(bus) => bus.load_sequence(data),
+        }
+    }
+}
+
+pub type TestGameBoy = GameBoy<TestBus>;
 
 /// Safety net so a program that jumps backwards can't hang the test run.
 const MAX_STEPS: usize = 10_000;
@@ -27,20 +74,24 @@ const MAX_STEPS: usize = 10_000;
 /// appears when every assert held. Cargo only shows this output when a test
 /// fails, or always with `cargo test -- --nocapture`.
 pub fn run_rom(name: &str, check: impl FnOnce(&TestGameBoy)) {
-    println!("==== {name} ====");
-
     let program = load_rom(name);
-    let gb = run_program(&program);
+    let gb = run_program(new_gameboy(name), &program);
     check(&gb);
 
     println!("==== {name}: all asserts passed ====");
 }
 
+/// A GameBoy on the chosen bus. Prints the banner with the program and bus name.
+fn new_gameboy(name: &str) -> TestGameBoy {
+    let bus = TestBus::from_env();
+    println!("==== {name} ({}) ====", bus.name());
+    GameBoy::with_bus(bus)
+}
+
 /// Loads `program` at $0000 and runs it until PC moves past its last byte.
 ///
 /// Prints the trace table and the final state as it goes.
-pub fn run_program(program: &[u8]) -> TestGameBoy {
-    let mut gb = GameBoy::with_bus(FlatBus::new());
+fn run_program(mut gb: TestGameBoy, program: &[u8]) -> TestGameBoy {
     gb.load_program(program);
 
     gb.print_trace_header();
@@ -101,9 +152,8 @@ pub struct RomRun {
 
 impl RomRun {
     pub fn start(name: &str) -> Self {
-        println!("==== {name} ====");
         let program = load_rom(name);
-        let mut gb = GameBoy::with_bus(FlatBus::new());
+        let mut gb = new_gameboy(name);
         gb.load_program(&program);
         gb.print_trace_header();
         Self { gb, len: program.len(), name: name.to_string(), steps: 0 }

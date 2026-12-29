@@ -8,9 +8,7 @@
 //!
 //! Each test runs `tests/asm/<test name>.asm`.
 
-mod common;
-
-use common::{assert_flags, run_rom};
+use crate::common::{assert_flags, run_rom};
 use terbium::cpu::registers::RegisterPairs;
 
 /// Bit 7 of $80 is 1, so Z is clear. BIT always clears N and sets H.
@@ -103,8 +101,8 @@ fn res_to_zero_does_not_set_zero() {
     });
 }
 
-/// Every index 0-7, each on a different operand. HL ends up as $EFDF, so index 6
-/// is tested on [HL] at that address.
+/// Every index 0-7, each on a different operand. H starts at $DF instead
+/// of $FF, so HL ends up as $CFDF (work RAM) and index 6 is tested on [HL] there.
 #[test]
 fn res_each_index_on_each_register() {
     run_rom("res_each_index_on_each_register", |gb| {
@@ -112,9 +110,9 @@ fn res_each_index_on_each_register() {
         assert_eq!(gb.registers().c, 0xFD);
         assert_eq!(gb.registers().d, 0xFB);
         assert_eq!(gb.registers().e, 0xF7);
-        assert_eq!(gb.registers().h, 0xEF);
+        assert_eq!(gb.registers().h, 0xCF);
         assert_eq!(gb.registers().l, 0xDF);
-        assert_eq!(gb.read(0xEFDF), 0xBF);
+        assert_eq!(gb.read(0xCFDF), 0xBF);
         assert_eq!(gb.registers().a, 0x7F);
         assert_eq!(gb.cycles(), 140); // 7 * (8 LD r + 8 RES r) + 12 (LD [HL], n8) + 16 (RES [HL])
     });
@@ -159,8 +157,8 @@ fn set_every_bit() {
     });
 }
 
-/// Every index 0-7, each on a different operand (all start at 0). HL ends up as
-/// $1020, so index 6 is tested on [HL] at that address.
+/// Every index 0-7, each on a different operand. H starts at $C0 and the rest at 0,
+/// so HL ends up as $D020 (work RAM) and index 6 is tested on [HL] there.
 #[test]
 fn set_each_index_on_each_register() {
     run_rom("set_each_index_on_each_register", |gb| {
@@ -168,11 +166,11 @@ fn set_each_index_on_each_register() {
         assert_eq!(gb.registers().c, 0x02);
         assert_eq!(gb.registers().d, 0x04);
         assert_eq!(gb.registers().e, 0x08);
-        assert_eq!(gb.registers().h, 0x10);
+        assert_eq!(gb.registers().h, 0xD0);
         assert_eq!(gb.registers().l, 0x20);
-        assert_eq!(gb.read(0x1020), 0x40);
+        assert_eq!(gb.read(0xD020), 0x40);
         assert_eq!(gb.registers().a, 0x80);
-        assert_eq!(gb.cycles(), 72); // 7 * 8 (SET r) + 16 (SET [HL])
+        assert_eq!(gb.cycles(), 80); // 8 (LD H) + 7 * 8 (SET r) + 16 (SET [HL])
     });
 }
 

@@ -17,9 +17,7 @@
 //!
 //! Each test runs `tests/asm/<test name>.asm`.
 
-mod common;
-
-use common::run_rom;
+use crate::common::run_rom;
 use terbium::cpu::registers::RegisterPairs;
 
 /// IE = IF = VBlank, then EI / NOP. The handler runs after the NOP and

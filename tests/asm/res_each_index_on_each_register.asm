@@ -8,7 +8,7 @@ SECTION "res_each_index_on_each_register", ROM0[$0000]
     res 2, d
     ld e, $FF
     res 3, e
-    ld h, $FF
+    ld h, $DF
     res 4, h
     ld l, $FF
     res 5, l

@@ -50,5 +50,9 @@ jobs:
           name: compiled-test-roms
           path: tests/
 
+      # defaults to DMG bus
       - name: Run tests
         run: cargo test --locked
+
+      #- name: Run CPU tests (flat bus)
+      #  run: cargo test-flat --locked

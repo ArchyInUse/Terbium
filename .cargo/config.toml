@@ -1,0 +1,6 @@
+# Run the CPU tests on one bus: `cargo test-dmg`, `cargo test-flat`.
+# Anything after the command works as usual, e.g. `cargo test-flat stack`.
+# `force` makes the command win over a TERBIUM_BUS already set in the shell.
+[alias]
+test-dmg = ["test", "--config", "env.TERBIUM_BUS.value='dmg'", "--config", "env.TERBIUM_BUS.force=true", "--test", "cpu"]
+test-flat = ["test", "--config", "env.TERBIUM_BUS.value='flat'", "--config", "env.TERBIUM_BUS.force=true", "--test", "cpu"]

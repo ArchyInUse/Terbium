@@ -10,3 +10,13 @@ edition = "2024"
 [lib]
 name = "terbium"
 path = "src/lib.rs"
+# All tests live in tests/, so don't print an empty "0 tests" summary for the
+# library, its doc examples and the executable. Remove `test = false` here if
+# you ever write a #[test] inside src/, or plain `cargo test` will skip it.
+test = false
+doctest = false
+
+[[bin]]
+name = "Terbium"
+path = "src/main.rs"
+test = false
