@@ -8,7 +8,7 @@ Terbium is a personal learning project focused on understanding how the original
 
 The project is also an opportunity to practice software engineering and DevOps through automated testing, continuous integration, and eventually cross-platform releases.
 
-> **Status:** In active development. The project currently focuses on CPU emulation and does not yet run commercial games.
+> **Status:** In active development. The project currently focuses on memory emulation and does not yet run commercial games.
 
 ## Current features
 
